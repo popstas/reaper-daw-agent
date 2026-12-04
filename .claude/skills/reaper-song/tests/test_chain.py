@@ -108,6 +108,27 @@ def test_drop_closing_track_moves_depth(tmp_path):
     assert 'ISBUS 2 -1' in tr
 
 
+def test_duplicate_names_by_index(tmp_path):
+    # одноимённые: без #N - отказ, ИМЯ#2 - второй (пустой, закрывает папку), глубина уходит первому
+    r, _ = run(tmp_path, '--name', 'guitar 2=guitar 1', '--drop', 'guitar 1')
+    assert r.returncode == 0  # rename идёт после drop: drop видит один "guitar 1"
+    (tmp_path / 'new.rpp').unlink()
+    old = OLD.replace('NAME "guitar 2"', 'NAME "guitar 1"')
+    (tmp_path / 'dup.rpp').write_bytes(old.encode()); (tmp_path / 'tpl.rpp').write_bytes(TPL.encode())
+    def go(*a):
+        return subprocess.run([sys.executable, CHAIN, str(tmp_path / 'dup.rpp'), str(tmp_path / 'tpl.rpp'), '-o', str(tmp_path / 'new.rpp'), *a],
+                              capture_output=True, text=True)
+    r = go('--drop', 'guitar 1')
+    assert r.returncode == 1 and '#N' in r.stderr
+    r = go('--drop', 'guitar 1#3')
+    assert r.returncode == 1 and 'одноимённых 2' in r.stderr
+    r = go('--drop', 'guitar 1#2')
+    assert r.returncode == 0, r.stderr
+    out = (tmp_path / 'new.rpp').read_bytes().decode()
+    assert out.count('NAME "guitar 1"') == 1 and 'FILE "g.wav"' in out
+    assert 'ISBUS 2 -1' in out[out.index('NAME "guitar 1"'):]
+
+
 def test_drop_folder_refused(tmp_path):
     r, _ = run(tmp_path, '--drop', 'guitar')
     assert r.returncode == 1 and 'папка' in r.stderr

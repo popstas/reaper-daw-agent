@@ -8,7 +8,7 @@
                                     шаблоне, со всеми параметрами, FXID новые. ТРЕК/ИСТ - имя трека целиком или master.
                                     У трека включается цепочка (FX 1 / MASTER_FX 1)
   --bypass 'ТРЕК:FX'                выключить звено (BYPASS 1), не удаляя
-  --drop 'ТРЕК'                     удалить трек; глубина папки переходит предыдущему треку (ISBUS). Папку с детьми не удаляет
+  --drop 'ТРЕК'                     удалить трек (одноимённые - ТРЕК#N, N с 1, так же в --name); глубина папки переходит предыдущему треку (ISBUS). Папку с детьми не удаляет
   --header KEY[,KEY...]             строки шапки проекта (TIMELOCKMODE, SAMPLERATE, RENDER_PATTERN, ...) - из шаблона
   --name 'СТАРОЕ=НОВОЕ'             переименовать трек
   --item 'ТРЕК=ФАЙЛ@SOFFS+LENGTH[,FI,FO]'  айтем WAVE с позиции 0: кусок файла (путь от папки проекта) с SOFFS длиной
@@ -60,8 +60,14 @@ def tracks(lines):
 
 
 def find_track(lines, name):
+    """Трек по имени целиком; ИМЯ#N - N-й (с 1) из одноимённых."""
+    n = None
+    if '#' in name and name.rsplit('#', 1)[1].isdigit(): name, n = name.rsplit('#', 1)[0], int(name.rsplit('#', 1)[1])
     hits = [t for t in tracks(lines) if t[0] == name]
-    if len(hits) != 1: raise ValueError(f'трек {name!r}: найдено {len(hits)}, есть {[t[0] for t in tracks(lines)]}')
+    if n is not None:
+        if not 1 <= n <= len(hits): raise ValueError(f'трек {name!r}#{n}: одноимённых {len(hits)}')
+        return hits[n - 1]
+    if len(hits) != 1: raise ValueError(f'трек {name!r}: найдено {len(hits)} (одноимённые - ИМЯ#N), есть {[t[0] for t in tracks(lines)]}')
     return hits[0]
 
 
