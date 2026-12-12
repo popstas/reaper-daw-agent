@@ -6,7 +6,8 @@
 Без флагов: срез каждого трека, предложение (раздел «Обрезка начала и конца дубля» в SKILL.md) и разница с проектом.
 --profile - ещё профиль по окнам --win с вокруг резов проекта; --at - профиль участков файла «с-по» в секундах.
 Времена - время файла дубля (таймлайн проекта = время файла + POSITION - SOFFS первого айтема).
-Голос: mic выше «гитара + связь» на 10+ dB (связь - сырой mic без голоса под гитарой, как в analyze.py)."""
+Голос: mic выше «гитара + связь» на 10+ dB (связь - сырой mic без голоса под гитарой, как в analyze.py), и внутри
+участка есть окно на STRONG+ dB - иначе это удары гитары в микрофоне."""
 import argparse, os, sys
 import numpy as np, soundfile as sf
 from scipy.signal import butter, sosfiltfilt
@@ -19,6 +20,7 @@ db = lambda v: 20 * np.log10(np.maximum(v, 1e-12))
 GRID = 0.5        # резы начала пользователь ставит по сетке 0.5 с
 TAKE_MIN = 20     # участок игры короче - фальстарт, если после него пауза
 MERGE = 0.6       # разрывы игры короче - внутри одного участка
+STRONG = 18       # dB над связью: участок голоса на +10 dB без такого окна - удары гитары («Берегись»: +14, пение +34)
 
 
 def ms(t):
@@ -59,6 +61,14 @@ def runs(mask, w, min_len=0.0, merge=0.0):
     return [r for r in out if r[1] - r[0] >= min_len]
 
 
+def keep_strong(mask, strong):
+    """mask без участков, где нет ни одного окна strong: удары гитары в микрофоне дают +10…+14 dB, пение - +20 и больше."""
+    out = np.zeros(len(mask), bool)
+    for s, e in runs(mask, 1):
+        if strong[s:e].any(): out[s:e] = True
+    return out
+
+
 class Take:
     """Огибающие пары дублей одного прохода: гитара, её верха, mic, его верха; пол, связь mic-гитара."""
 
@@ -83,7 +93,8 @@ class Take:
 
     def voice(self, w=0.1):
         eg, _, em, _ = self.envs(w)
-        return (em > eg + self.couple + 10) & (em > self.mfloor + 12)
+        over = em - eg - self.couple
+        return keep_strong((over > 10) & (em > self.mfloor + 12), over > STRONG)
 
 
 def onset(take, a, b):
@@ -296,8 +307,10 @@ def main():
     w = a.win
     eg, eh, em, emh = take.envs(w)
 
+    sings = take.voice(w)
+
     def lab(i):
-        if em[i] > eg[i] + take.couple + 10 and em[i] > take.mfloor + 12: return 'голос'
+        if sings[i]: return 'голос'
         if eg[i] > take.gfloor + 10: return 'гитара'
         if em[i] > take.mfloor + 10: return 'mic шум'
         return '.'
