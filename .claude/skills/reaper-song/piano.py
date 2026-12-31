@@ -110,6 +110,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--accents', default='1,4,7'); ap.add_argument('--first', type=float)
+    ap.add_argument('--shift', type=float, default=0, help='сдвиг партии в восьмых: -1 - вариант в слабую долю')
     ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
@@ -180,10 +181,13 @@ def main():
                     add(on[i] + 0.006 * j, on[i + 1] - 0.02, n, v - (4, 10, 8)[i])
         prev, pn = rh, name
     print(f'аккордов в партии {len(slots)}, нот {len(notes)}, на атаке гитары {hit[0]} из {hit[1]} акцентов')
+    sh = a.shift * float(np.median(d)) / 8
+    notes = [(x + sh, z + sh, n, v) for x, z, n, v in notes]
     if a.o:
         with open(a.o, 'w') as f:
             for n in sorted(notes):
                 f.write('%.4f\t%.4f\t%d\t%d\n' % n)
 
 
-main()
+if __name__ == '__main__':
+    main()
