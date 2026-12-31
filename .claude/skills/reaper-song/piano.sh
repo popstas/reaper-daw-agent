@@ -3,7 +3,8 @@
 #   bash piano.sh "<часть имени>.rpp" notes.tsv [--track piano] [--fx "VSTi: 4Front Piano Module (4Front)"] [--ref guitar] [--vol -12]
 # Время нот - время файла дубля трека --ref: сдвиг после обрезки (trim.sh) учитывается. Повторный вызов заменяет ноты,
 # цепочку и фейдер трека не трогает (--fx и --vol действуют только при создании).
-# --fx bass - бас из сэмплов bass_samples.py в ReaSamplOmatic5000; сэмплы кладутся на nb в %APPDATA%\REAPER\Data\reaper-song\bass.
+# --fx bass | organ-soft | organ-bright - свои сэмплы (bass_samples.py, organ_samples.py) в ReaSamplOmatic5000 с обработкой;
+# сэмплы кладутся на nb сами, в %APPDATA%\REAPER\Data\reaper-song.
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 PROJ=${1:?часть имени проекта}; TSV=${2:?notes.tsv}; shift 2
@@ -15,17 +16,22 @@ while [ $# -gt 0 ]; do
   esac; shift 2
 done
 q() { printf '[==[%s]==]' "$1"; }
-zones=''
-if [ "$fx" = bass ]; then
-  . "$DIR/env.sh"; rel='AppData/Roaming/REAPER/Data/reaper-song/bass'
+zones='' chain=''
+case $fx in
+  bass) gen=(bass_samples.py) pre=bass nums='28 31 34 37 40 43 46' chain='{"sstillwell/hpflpf", 40, 4000, 0}, {"sstillwell/1175", -16, 5, 2}';;
+  organ-soft) gen=(organ_samples.py soft) pre=organ_soft nums='57 60 63 66 69 72 75 78 81' chain='{"sstillwell/hpflpf", 150, 5000, 0}';;
+  organ-bright) gen=(organ_samples.py bright) pre=organ_bright nums='57 60 63 66 69 72 75 78 81' chain='{"sstillwell/hpflpf", 180, 6500, 0}';;
+esac
+if [ -n "$chain" ]; then
+  . "$DIR/env.sh"; rel="AppData/Roaming/REAPER/Data/reaper-song/${pre%%_*}"
   base=$(ssh "$HOST" "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force \$HOME/$rel | ForEach-Object FullName\"" | tr -d '\r' | tail -1)
-  if ! ssh "$HOST" "dir /b \"${base}\"" | grep -q bass_46.wav; then
-    smp=$(mktemp -d); uv run -q "$DIR/bass_samples.py" "$smp" >&2; scp -q "$smp"/bass_*.wav "$HOST:$rel/"; rm -r "$smp"
+  if ! ssh "$HOST" "dir /b \"${base}\"" | grep -q "${pre}_${nums##* }.wav"; then
+    smp=$(mktemp -d); uv run -q "$DIR/${gen[0]}" "$smp" "${gen[@]:1}" >&2; scp -q "$smp/${pre}"_*.wav "$HOST:$rel/"; rm -r "$smp"
   fi
-  for n in 28 31 34 37 40 43 46; do zones+="{$(q "$base\\bass_$n.wav"),$n,$((n + 2))},"; done
+  for n in $nums; do zones+="{$(q "$base\\${pre}_$n.wav"),$n,$((n + 2))},"; done
 fi
 lua=$(mktemp); trap 'rm -f "$lua"' EXIT
-{ echo "local A = {proj = $(q "$PROJ"), track = $(q "$track"), fx = $(q "$fx"), ref = $(q "$ref"), vol = $vol, ${zones:+zones = {$zones\}, }notes = {"
+{ echo "local A = {proj = $(q "$PROJ"), track = $(q "$track"), fx = $(q "$fx"), ref = $(q "$ref"), vol = $vol, ${zones:+zones = {$zones\}, chain = {$chain\}, }notes = {"
   awk -F'\t' '{printf "{%s,%s,%s,%s},\n",$1,$2,$3,$4}' "$TSV"
   echo "}}"; cat "$DIR/bridge/select.lua" "$DIR/bridge/piano.lua"; } > "$lua"
 bash "$DIR/bridge/bridge.sh" -t 60 "$lua"

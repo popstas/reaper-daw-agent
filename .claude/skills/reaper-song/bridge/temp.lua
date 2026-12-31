@@ -58,6 +58,13 @@ end
 function temp_apply(A)
   for _, a in ipairs(A.addfx or {}) do addfx(a) end
   for _, a in ipairs(A.copyfx or {}) do copyfx(a) end
+  -- соло, оставшееся от прослушивания, снять: иначе в рендер попадёт один трек
+  for i = 0, reaper.CountTracks(0) - 1 do
+    local tr = reaper.GetTrack(0, i)
+    if reaper.GetMediaTrackInfo_Value(tr, "I_SOLO") ~= 0 then
+      out("соло снято на время рендера", (select(2, reaper.GetTrackName(tr)))); temp_trackinfo(tr, "I_SOLO", 0)
+    end
+  end
   for _, n in ipairs(A.solo or {}) do temp_trackinfo(track(n), "I_SOLO", 1) end
   for _, m in ipairs(A.mute or {}) do temp_trackinfo(track(m[1]), "B_MUTE", m[2]); out("mute", m[1], m[2]) end
   if A.nomaster then temp_trackinfo(reaper.GetMasterTrack(0), "I_FXEN", 0) end
@@ -92,6 +99,7 @@ end
 -- скорость воспроизведения проекта (кнопки 120/180/240) REAPER применяет и к рендеру: на время рендера 1x
 -- («Новая дорога 2» 31.12: проект сохранён на 1.5x, рендер вышел 1:50 вместо 2:45)
 function temp_playrate()
+  if reaper.GetPlayState() ~= 0 then error("проект играет: пользователь слушает, рендер его прервёт - подождать остановки") end
   local r = reaper.Master_GetPlayRate(0)
   if math.abs(r - 1) < 1e-6 then return end
   temp_push(function() reaper.CSurf_OnPlayRateChange(r) end)

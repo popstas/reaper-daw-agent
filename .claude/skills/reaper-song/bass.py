@@ -57,19 +57,20 @@ def bar(style, cur, nxt, scale):
     return [(0, 2.8, root, 0), (3, 5.8, fifth, -6), (6, 7.9, last, -7)]
 
 
-def read_song(path, parse_chord):
+def read_song(path, parse_chord, styles=STYLES, by_root=False):
+    """Строки `стиль громкость: аккорды` -> (стиль, громкость, (бас, ноты)); by_root - тоника вместо баса, styles=None - любые."""
     slots = []
     for line in open(path, encoding='utf-8'):
         line = line.strip()
         if not line or line.startswith('#'):
             continue
         m = re.fullmatch(r'(\w+)\s+(\d+):\s*(.+?)(?:\s+x(\d+))?', line)
-        if not m or m[1] not in STYLES:
+        if not m or (styles and m[1] not in styles):
             sys.exit(f'не понял строку: {line}')
         row = []
         for c in m[3].split():
-            _, pcs, bs = parse_chord(c)
-            row.append((m[1], int(m[2]), (bs, set(pcs) | {bs})))
+            root, pcs, bs = parse_chord(c)
+            row.append((m[1], int(m[2]), (root, set(pcs)) if by_root else (bs, set(pcs) | {bs})))
         slots += row * int(m[4] or 1)
     return slots
 

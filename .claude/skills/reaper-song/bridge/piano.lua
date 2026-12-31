@@ -1,6 +1,7 @@
 -- Тело piano.sh: A = {track, fx, ref, vol, notes = {{t0, t1, нота, громкость}, ...}} во времени файла дубля трека ref.
 -- Трек A.track создаётся с VSTi A.fx, если его нет; прежние MIDI-айтемы на нём заменяются, цепочка и фейдер остаются.
--- A.zones = {{файл, нижняя нота, верхняя}, ...} - вместо одного VSTi по ReaSamplOmatic5000 на зону, нижняя нота без сдвига тона.
+-- A.zones = {{файл, нижняя нота, верхняя}, ...} - вместо одного VSTi по ReaSamplOmatic5000 на зону, нижняя нота без сдвига тона;
+-- A.chain = {{JSFX, параметры с нулевого...}, ...} - обработка после них.
 local function sampler(tr, z)
   local i = reaper.TrackFX_AddByName(tr, "ReaSamplOmatic5000 (Cockos)", false, -1000 - reaper.TrackFX_GetCount(tr))
   if i < 0 then error("нет ReaSamplOmatic5000") end
@@ -36,7 +37,7 @@ local ok, err = pcall(function()
     reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", A.track, true)
     if A.zones then
       for _, z in ipairs(A.zones) do sampler(tr, z) end
-      for _, c in ipairs({{"sstillwell/hpflpf", 40, 4000, 0}, {"sstillwell/1175", -16, 5, 2}}) do
+      for _, c in ipairs(A.chain) do
         local i = reaper.TrackFX_AddByName(tr, "JS:" .. c[1], false, -1000 - reaper.TrackFX_GetCount(tr))
         if i < 0 then error("нет JSFX " .. c[1]) end
         for k = 2, #c do reaper.TrackFX_SetParam(tr, i, k - 2, c[k]) end

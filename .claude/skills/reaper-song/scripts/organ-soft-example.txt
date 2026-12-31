@@ -1,0 +1,12 @@
+# только припевы и последний аккорд, тянущийся подклад
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am Am Am
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am
+rest 0: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+pad 84: C G E7 Am x4
+rest 0: Am Am Am
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am
+rest 0: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+pad 86: C G E7 Am x4
+pad 92: C G E7 Am x4
+pad 84: Am
+end 82: Am
