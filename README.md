@@ -97,8 +97,9 @@ bash .claude/skills/reaper-song/render.sh --solo mic --nomaster mic_stem /tmp/re
 ## Структура
 
 ```
-CLAUDE.md                 железо, окружение, состояние песен
+CLAUDE.md                 железо, окружение
 docs/setup.md             установка первой версии на Mac
+docs/songs-2026-08.md     первые две песни на Mac: замеры и настройки
 docs/TODO.md              открытые вопросы
 .env.example              образец настроек
 .claude/skills/           скиллы
