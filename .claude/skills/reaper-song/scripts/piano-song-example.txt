@@ -1,0 +1,16 @@
+# вступление и затакт
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am Am Am
+# куплет 1, первая строка - только гитара
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am
+hold 58: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+# припев 1
+half 58: C G E7 Am x4
+# проигрыш и куплет 2
+arp 56: Am Am Am
+arp 57: Am Am Em7 Em7 Dm7 E7 Am Am
+arp 60: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+# припев 2
+half 60: C G E7 Am x4
+full 62: C G E7 Am x4
+hold 52: Am
+end 50: Am

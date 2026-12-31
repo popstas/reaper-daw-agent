@@ -89,6 +89,17 @@ function temp_apply(A)
   end
 end
 
+-- скорость воспроизведения проекта (кнопки 120/180/240) REAPER применяет и к рендеру: на время рендера 1x
+-- («Новая дорога 2» 31.12: проект сохранён на 1.5x, рендер вышел 1:50 вместо 2:45)
+function temp_playrate()
+  local r = reaper.Master_GetPlayRate(0)
+  if math.abs(r - 1) < 1e-6 then return end
+  temp_push(function() reaper.CSurf_OnPlayRateChange(r) end)
+  reaper.CSurf_OnPlayRateChange(1)
+  temp_rate_changed = true
+  out("playrate", string.format("%.2f -> %.2f на время рендера", r, reaper.Master_GetPlayRate(0)))
+end
+
 -- настройки рендера проекта и выделение треков: запомнить и поставить на откат
 function temp_render_settings()
   for _, k in ipairs({"RENDER_SETTINGS", "RENDER_BOUNDSFLAG"}) do
@@ -106,7 +117,6 @@ function temp_render_settings()
   temp_push(function() for _, s in ipairs(sel) do reaper.SetTrackSelected(s[1], s[2]) end end)
 end
 
--- откатить всё; проект, сохранённый до рендера, пересохранить, если откат сделал его dirty
 -- откатить всё; проект, сохранённый до рендера, пересохранить, если откат сделал его dirty.
 -- Если какой-то откат не удался - не сохранять: проект остаётся dirty, его можно закрыть без сохранения или откатить undo
 function temp_finish(dirty0)
@@ -116,6 +126,20 @@ function temp_finish(dirty0)
     else out("ВНИМАНИЕ: не все временные правки вернулись, проект НЕ сохранён - проверить и закрыть без сохранения или Ctrl+Z") end
   end
   out("dirty", reaper.IsProjectDirty(0))
+  -- возврат скорости REAPER применяет в следующем цикле и помечает проект изменённым уже после сохранения: досохранить,
+  -- если живые треки совпадают с файлом (правок пользователя за это время нет)
+  if all and dirty0 == 0 and temp_rate_changed then
+    local proj, n = reaper.EnumProjects(-1), 0
+    local function settle()
+      n = n + 1
+      if n < 10 then reaper.defer(settle); return end
+      if reaper.EnumProjects(-1) ~= proj or reaper.IsProjectDirty(0) ~= 1 then return end
+      local diff = temp_unsaved_tracks()
+      if diff and #diff == 0 then reaper.Main_SaveProject(0, false) end
+    end
+    reaper.defer(settle)
+  end
+  temp_rate_changed = nil
 end
 
 -- MT-PowerDrumKit сам помечает проект изменённым (undo «Edit FX parameter: … MT-PowerDrumKit»), в файле при этом меняется

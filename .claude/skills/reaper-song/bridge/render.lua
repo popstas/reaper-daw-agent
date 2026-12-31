@@ -6,6 +6,7 @@ if target == "" or target:find(";") then error("цель рендера не о�
 local dest = A.final and target or target:match("^(.*\\)") .. A.name .. (target:match("%.%w+$") or "")
 
 local ok, err = pcall(function()
+  temp_playrate()
   temp_apply(A)
   -- чужой файл с именем цели убрать на время рендера, иначе REAPER спросит про перезапись и мост повиснет
   local old = target .. ".old"

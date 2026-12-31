@@ -23,6 +23,7 @@ local function files(dir)
 end
 
 local ok, err = pcall(function()
+  temp_playrate()
   temp_render_settings()
   for _, k in ipairs({"RENDER_SRATE", "RENDER_CHANNELS", "RENDER_ADDTOPROJ"}) do
     local v = reaper.GetSetProjectInfo(0, k, 0, false)
