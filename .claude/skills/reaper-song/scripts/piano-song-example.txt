@@ -10,7 +10,7 @@ arp 56: Am Am Am
 arp 57: Am Am Em7 Em7 Dm7 E7 Am Am
 arp 60: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
 # припев 2
-half 60: C G E7 Am x4
-full 62: C G E7 Am x4
-hold 52: Am
-end 50: Am
+half 57: C G E7 Am x4
+full 54: C G E7 Am x4
+half 52: Am
+end 52: Am

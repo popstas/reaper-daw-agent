@@ -2,13 +2,15 @@
 # requires-python = ">=3.10"
 # dependencies = ["librosa", "numpy", "scipy", "soundfile"]
 # ///
-"""Партия пианино по аккордам и фактическим долям гитары (без метронома).
+"""Партия пианино по аккордам и сильным ударам гитары (без метронома).
 
-  uv run piano.py <guitar.wav> --bpm 172                       доли и ноты гитары по аккордам - сверить аккорды и форму
-  uv run piano.py <guitar.wav> --bpm 172 --song song.txt -o notes.tsv     партия для piano.sh
+  uv run piano.py <guitar.wav> --chord 1.43                    сильные доли и ноты гитары по аккордам - сверить аккорды и форму
+  uv run piano.py <guitar.wav> --chord 1.43 --first 3.4 --song song.txt -o notes.tsv     партия для piano.sh
 
---bpm - темп долей, из которых складывается аккорд (--beats на аккорд, по умолчанию 4); --first - время первого аккорда,
-без него фаза берётся по смене гармонии. Время везде - время файла дубля.
+--chord - сколько секунд звучит один аккорд. Начало аккорда ищется по акцентам: верха гитары (выше 2 кГц), удар на первой
+восьмой и на --second-й (по умолчанию 4-я: бой 3-3-2). Определитель долей librosa не годится: на «Новой дороге 2» он сел на слабую
+восьмую перед ударом, пианино опережало гитару на 0.14 с, а в конце сетка съехала обратно.
+--first - время первого аккорда, без него первый найденный. Время везде - время файла дубля.
 
 song.txt, строка на часть, аккордов подряд сколько нужно, `x4` в конце - повторить:
   # комментарий
@@ -18,13 +20,15 @@ song.txt, строка на часть, аккордов подряд сколь
   arp   50: Am Am
   full  68: C G E7 Am x4
   end   50: Am
-Стили: rest - молчит; hold - выдержанный аккорд, на повторе того же аккорда только правая рука тише; half - бас и аккорд,
-в середине правая рука ещё раз; arp - бас, потом ноты аккорда по долям; full - half с басом в октаву и перебором между;
-end - последний аккорд, звучит --tail секунд. Число - громкость нажатия (velocity).
+Стили (акценты - восьмые --accents, по умолчанию 1, 4 и 7): rest - молчит; hold - выдержанный аккорд, на повторе того же
+аккорда только правая рука тише; half - бас и аккорд, правая рука ещё раз на втором акценте; arp - бас с нижней нотой,
+остальные ноты по акцентам; full - аккорд на всех акцентах, бас в октаву; end - последний аккорд, звучит --tail секунд.
+Число - громкость нажатия (velocity).
 """
 import argparse, random, re, sys
 import librosa
 import numpy as np
+from scipy.ndimage import maximum_filter1d
 from scipy.signal import butter, sosfiltfilt
 
 NOTES = 'C C# D D# E F F# G G# A A# B'.split()
@@ -64,19 +68,29 @@ def bass(pc, low):
     return n - 12 if low and n - 12 >= 33 else n
 
 
-def grid(y, sr, bpm, beats, first):
-    on = librosa.onset.onset_strength(y=y, sr=sr, hop_length=HOP)
-    _, b = librosa.beat.beat_track(onset_envelope=on, sr=sr, hop_length=HOP, start_bpm=bpm, tightness=200)
-    chroma = librosa.feature.chroma_cqt(y=librosa.effects.harmonic(y), sr=sr, hop_length=HOP, fmin=librosa.note_to_hz('E2'), n_octaves=5)
-    bt = librosa.frames_to_time(b, sr=sr, hop_length=HOP)
-    if first is not None:
-        p = int(np.argmin(abs(bt - first)))
-    else:
-        s = librosa.util.sync(chroma, b, aggregate=np.median)[:, 1:]     # колонка i - от доли i до i+1
-        s = s / (np.linalg.norm(s, axis=0) + 1e-9)
-        ch = np.r_[0, 1 - (s[:, :-1] * s[:, 1:]).sum(0)]                  # смена гармонии на доле i
-        p = int(np.argmax([ch[k::beats].mean() for k in range(beats)]))
-    return b[p:], bt[p:], chroma
+def downbeats(y, sr, period, second):
+    """Начала аккордов: цепочка моментов через ~period, где акцент на первой восьмой и на second-й сильнее всего."""
+    n = sr // 200; dt = n / sr
+    hp = sosfiltfilt(butter(4, 2000, 'high', fs=sr, output='sos'), y)
+    e = 10 * np.log10(np.convolve(hp ** 2, np.ones(3 * n) / (3 * n), 'same')[::n] + 1e-9)
+    rise = np.r_[np.zeros(3), np.clip(e[3:] - e[:-3], 0, 15)] / 15
+    peak = np.array([e[i:i + 8].max() for i in range(len(e))])
+    med = np.array([np.median(e[max(0, i - 400):i + 400]) for i in range(len(e))])
+    acc = maximum_filter1d(rise * np.clip((peak - med) / 12, 0, 1.5), 5)
+    s2 = int(round((second - 1) / 8 * period / dt))
+    g = acc.copy(); g[:-s2] += 0.5 * acc[s2:]
+    lo, hi = int(0.91 * period / dt), int(1.09 * period / dt)
+    pen = -600 * ((np.arange(lo, hi) * dt - period) / period) ** 2
+    best, back = g.copy(), -np.ones(len(g), int)
+    for i in range(hi, len(g)):
+        c = best[i - hi + 1:i - lo + 1][::-1] + pen
+        j = int(np.argmax(c))
+        if c[j] > 0:
+            best[i] = g[i] + c[j]; back[i] = i - (lo + j)
+    i, r = int(np.argmax(best)), []
+    while i >= 0:
+        r.append(i); i = back[i]
+    return np.array(r[::-1]) * dt, acc, dt
 
 
 def snap(y, sr, t, win=0.05):
@@ -94,65 +108,82 @@ def snap(y, sr, t, win=0.05):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wav'); ap.add_argument('--bpm', type=float, required=True); ap.add_argument('--beats', type=int, default=4)
-    ap.add_argument('--first', type=float); ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
+    ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
+    ap.add_argument('--accents', default='1,4,7'); ap.add_argument('--first', type=float)
+    ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
-    b, bt, chroma = grid(y, sr, a.bpm, a.beats, a.first)
-    fmt = lambda t: f'{int(t // 60)}:{t % 60:05.2f}'
-    nslots = (len(b) - 1) // a.beats
-    print(f'доля {np.median(np.diff(bt)):.3f} с (темп {60 / np.median(np.diff(bt)):.0f}), аккордов {nslots}, первый на {fmt(bt[0])}')
+    t, acc, dt = downbeats(y, sr, a.chord, a.second)
+    if a.first is not None:
+        t = t[int(np.argmin(abs(t - a.first))):]
+    fmt = lambda x: f'{int(x // 60)}:{x % 60:05.2f}'
+    d = np.diff(t); t = np.r_[t, t[-1] + np.median(d)]; d = np.diff(t)
+    prof = [np.mean([acc[min(len(acc) - 1, int((x + k * w / 8) / dt))] for x, w in zip(t, d)]) for k in range(8)]
+    print(f'аккордов {len(d)}, первый на {fmt(t[0])}, длина {np.median(d):.3f} с ({d.min():.2f}-{d.max():.2f}); '
+          'акценты гитары по восьмым: ' + ' '.join(f'{k + 1}:{v:.2f}' for k, v in enumerate(prof)))
     if not a.song:
-        for k in range(nslots):
-            c = chroma[:, b[k * a.beats]:b[(k + 1) * a.beats]].mean(1); c = c / c.max()
-            print(f'{k:3d} {fmt(bt[k * a.beats])}  ' + ' '.join(f'{NOTES[j]}{c[j]:.1f}' for j in np.argsort(-c)[:6]))
+        chroma = librosa.feature.chroma_cqt(y=librosa.effects.harmonic(y), sr=sr, hop_length=HOP, fmin=librosa.note_to_hz('E2'), n_octaves=5)
+        for k in range(len(d)):
+            c = chroma[:, int(t[k] * sr / HOP):int(t[k + 1] * sr / HOP)].mean(1); c = c / c.max()
+            print(f'{k:3d} {fmt(t[k])}  ' + ' '.join(f'{NOTES[j]}{c[j]:.1f}' for j in np.argsort(-c)[:6]))
         return
     slots = []
     for line in open(a.song, encoding='utf-8'):
-        line = line.split('#')[0].strip() if line.lstrip().startswith('#') else line.strip()
-        if not line:
+        line = line.strip()
+        if not line or line.startswith('#'):
             continue
         m = re.fullmatch(r'(rest|hold|half|arp|full|end)\s+(\d+):\s*(.+?)(?:\s+x(\d+))?', line)
         if not m:
             sys.exit(f'не понял строку: {line}')
         slots += [(m[1], int(m[2]), c) for c in m[3].split()] * int(m[4] or 1)
-    if len(slots) > nslots:
-        sys.exit(f'в песне {len(slots)} аккордов, в записи {nslots}')
-
+    if len(slots) > len(d):
+        sys.exit(f'в песне {len(slots)} аккордов, в записи {len(d)}')
     hp = sosfiltfilt(butter(4, 2000, 'high', fs=sr, output='sos'), y)
-    T, hit = [], 0
-    for i in range(len(slots) * a.beats + 1):
-        t, ok = snap(hp, sr, bt[i]) if i < len(bt) else (bt[-1] + (i - len(bt) + 1) * float(np.median(np.diff(bt))), False)
-        T.append(t); hit += ok
+    pos = [int(x) - 1 for x in a.accents.split(',')]
+    if pos[0] != 0 or len(pos) != 3:
+        sys.exit('--accents: три восьмые, первая - 1')
+    starts = [snap(hp, sr, x, 0.03) for x in t]
     rnd, prev, pn, notes = random.Random(1), None, None, []
+    hit = [0, 0]
+
     def add(t0, t1, n, v):
         notes.append((t0, max(t1, t0 + 0.05), n, max(1, min(127, v + rnd.randint(-3, 3)))))
+
     for k, (st, v, name) in enumerate(slots):
-        q = T[k * a.beats:(k + 1) * a.beats + 1]; t0, t1 = q[0], q[-1]
         if st == 'rest':
-            pn = None; continue
+            pn = None
+            continue
+        t0, t1 = starts[k][0], starts[k + 1][0]
+        q = [t0] + [snap(hp, sr, t0 + p * (t1 - t0) / 8, 0.04) for p in pos[1:]]
+        hit[0] += starts[k][1] + q[1][1] + q[2][1]; hit[1] += 3
+        q = [t0, q[1][0], q[2][0], t1]
         root, pcs, bs = parse_chord(name)
-        rh = prev if pn == name else right_hand(root, pcs, prev); mid = q[a.beats // 2]
+        rh = prev if pn == name else right_hand(root, pcs, prev)
         if st in ('hold', 'end'):
             e = t0 + a.tail if st == 'end' else t1
-            if pn != name or st == 'end': add(t0, e, bass(bs, False), v)
-            for j, n in enumerate(rh): add(t0 + 0.006 * j, e, n, v - 6 - (6 if pn == name else 0))
+            if pn != name or st == 'end':
+                add(t0, e, bass(bs, False), v)
+            for j, n in enumerate(rh):
+                add(t0 + 0.006 * j, e, n, v - 6 - (6 if pn == name and st == 'hold' else 0))
         elif st == 'arp':
             add(t0, t1, bass(bs, False), v)
-            for j in range(1, a.beats): add(q[j], t1, rh[(j - 1) % 3], v - 6)
+            for j in range(3):
+                add(q[j], t1, rh[j], v - 6)
         else:
             low = st == 'full'
             add(t0, t1, bass(bs, False), v)
-            if low and bass(bs, True) != bass(bs, False): add(t0, t1, bass(bs, True), v - 4)
-            for j, n in enumerate(rh):
-                add(t0 + 0.006 * j, mid - 0.02, n, v - 4); add(mid + 0.006 * j, t1 - 0.02, n, v - 12)
-            if low: add(q[a.beats - 1], t1, rh[1] + 12, v - 14)
+            if low and bass(bs, True) != bass(bs, False):
+                add(t0, t1, bass(bs, True), v - 4)
+            on = q if low else [q[0], q[1], t1]
+            for i in range(len(on) - 1):
+                for j, n in enumerate(rh):
+                    add(on[i] + 0.006 * j, on[i + 1] - 0.02, n, v - (4, 10, 8)[i])
         prev, pn = rh, name
-    print(f'аккордов {len(slots)} из {nslots}, нот {len(notes)}, долей на атаке гитары {hit} из {len(T)}, '
-          f'сдвиг к атаке: медиана {1000 * np.median([x - z for x, z in zip(T, bt)]):+.0f} мс')
+    print(f'аккордов в партии {len(slots)}, нот {len(notes)}, на атаке гитары {hit[0]} из {hit[1]} акцентов')
     if a.o:
         with open(a.o, 'w') as f:
-            for n in sorted(notes): f.write('%.4f\t%.4f\t%d\t%d\n' % n)
+            for n in sorted(notes):
+                f.write('%.4f\t%.4f\t%d\t%d\n' % n)
 
 
 main()
