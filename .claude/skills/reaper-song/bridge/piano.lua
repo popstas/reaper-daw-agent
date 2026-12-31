@@ -1,5 +1,24 @@
 -- Тело piano.sh: A = {track, fx, ref, vol, notes = {{t0, t1, нота, громкость}, ...}} во времени файла дубля трека ref.
 -- Трек A.track создаётся с VSTi A.fx, если его нет; прежние MIDI-айтемы на нём заменяются, цепочка и фейдер остаются.
+-- A.zones = {{файл, нижняя нота, верхняя}, ...} - вместо одного VSTi по ReaSamplOmatic5000 на зону, нижняя нота без сдвига тона.
+local function sampler(tr, z)
+  local i = reaper.TrackFX_AddByName(tr, "ReaSamplOmatic5000 (Cockos)", false, -1000 - reaper.TrackFX_GetCount(tr))
+  if i < 0 then error("нет ReaSamplOmatic5000") end
+  if not reaper.file_exists(z[1]) then error("нет сэмпла " .. z[1]) end
+  reaper.TrackFX_SetNamedConfigParm(tr, i, "FILE0", z[1])
+  reaper.TrackFX_SetNamedConfigParm(tr, i, "DONE", "")
+  reaper.TrackFX_SetNamedConfigParm(tr, i, "MODE", "2")
+  -- громкость нажатия: по умолчанию сэмплер её не слышит (0 dB на самом слабом), 0.5 - это 0 dB
+  local set = {["Gain for minimum velocity"] = 0.5 * 10 ^ (-30 / 20), ["Note range start"] = z[2] / 127, ["Note range end"] = z[3] / 127, ["Pitch for start note"] = 0.5,
+    ["Pitch for end note"] = 0.5 + (z[3] - z[2]) / 160, ["Obey note-offs"] = 1, ["Attack"] = 0, ["Release"] = 0.03}
+  for name, v in pairs(set) do
+    local hit
+    for k = 0, reaper.TrackFX_GetNumParams(tr, i) - 1 do
+      if select(2, reaper.TrackFX_GetParamName(tr, i, k, "")) == name then reaper.TrackFX_SetParamNormalized(tr, i, k, v); hit = true; break end
+    end
+    if not hit then error("ReaSamplOmatic5000: нет параметра " .. name) end
+  end
+end
 if reaper.IsProjectDirty(0) == 1 then error("в проекте несохранённые правки, сначала сохранить") end
 local _, path = reaper.EnumProjects(-1); out("project", path)
 local ref = track(A.ref)
@@ -15,9 +34,19 @@ local ok, err = pcall(function()
     local n = reaper.CountTracks(0)
     reaper.InsertTrackAtIndex(n, true); tr = reaper.GetTrack(0, n)
     reaper.GetSetMediaTrackInfo_String(tr, "P_NAME", A.track, true)
-    local fxi = reaper.TrackFX_AddByName(tr, A.fx, false, -1)
-    if fxi < 0 then error("нет инструмента " .. A.fx) end
-    out("track", A.track, (select(2, reaper.TrackFX_GetFXName(tr, fxi, ""))))
+    if A.zones then
+      for _, z in ipairs(A.zones) do sampler(tr, z) end
+      for _, c in ipairs({{"sstillwell/hpflpf", 40, 4000, 0}, {"sstillwell/1175", -16, 5, 2}}) do
+        local i = reaper.TrackFX_AddByName(tr, "JS:" .. c[1], false, -1000 - reaper.TrackFX_GetCount(tr))
+        if i < 0 then error("нет JSFX " .. c[1]) end
+        for k = 2, #c do reaper.TrackFX_SetParam(tr, i, k - 2, c[k]) end
+      end
+      out("track", A.track, "ReaSamplOmatic5000, зон " .. #A.zones)
+    else
+      local fxi = reaper.TrackFX_AddByName(tr, A.fx, false, -1)
+      if fxi < 0 then error("нет инструмента " .. A.fx) end
+      out("track", A.track, (select(2, reaper.TrackFX_GetFXName(tr, fxi, ""))))
+    end
     reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 10 ^ (A.vol / 20))
   end
   for k = reaper.CountTrackMediaItems(tr) - 1, 0, -1 do

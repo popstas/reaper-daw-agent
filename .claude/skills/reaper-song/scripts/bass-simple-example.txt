@@ -1,0 +1,14 @@
+# вступление и первая строка - без баса
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am Am Am
+rest 0: Am Am Em7 Em7 Dm7 E7 Am Am
+long 84: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+# припев 1
+two 90: C G E7 Am x4
+# проигрыш, куплет 2
+long 84: Am Am Am
+two 86: Am Am Em7 Em7 Dm7 E7 Am Am
+two 88: Dm7 Dm7 Am Am Dm7 E7 Am Am x2
+# припев 2
+pulse 92: C G E7 Am x8
+long 84: Am
+end 82: Am
