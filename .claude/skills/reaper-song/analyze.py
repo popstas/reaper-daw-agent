@@ -388,7 +388,7 @@ def retakes(g, m, gfiles, mfiles, gap=1.0, w=0.05):
     long_ = [((lo + s) * w, (lo + e) * w) for s, e in qs if (e - s) * w >= gap]
     if not long_: return f"паузы на гитаре и голосе сразу дольше {gap:g} с внутри песни: нет"
     return (f"паузы на гитаре и голосе сразу дольше {gap:g} с: " + ", ".join(f"{mmss(s)} ({e - s:.1f} с)" for s, e in long_)
-            + " - похоже на переигранные куски: splicefind.py (раздел «Врезка»); тишина бывает и задумана - спросить")
+            + " - похоже на переигранные куски: splicefind.py (references/splice.md); тишина бывает и задумана - спросить")
 
 
 def main():
