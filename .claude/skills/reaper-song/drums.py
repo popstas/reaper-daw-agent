@@ -18,7 +18,7 @@ drums.txt - `стиль громкость: сколько аккордов`, `+
 import argparse, random, re, sys
 import librosa
 import numpy as np
-from piano import downbeats
+from piano import chord_starts
 
 KICK, STICK, SNARE, HAT, OPEN, TOM1, TOM2, TOM3, CRASH, RIDE = 36, 37, 38, 42, 46, 48, 45, 41, 49, 51
 Q, E = (1, 3, 5, 7), (2, 4, 6, 8)
@@ -39,12 +39,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--first', type=float); ap.add_argument('--song', required=True); ap.add_argument('-o', required=True)
+    ap.add_argument('--beats', type=int, help='4 - аккорд на такт, см. piano.py')
     ap.add_argument('--shift', type=float, default=0, help='сдвиг в восьмых: -1 - вариант в слабую долю')
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
-    t, _, _ = downbeats(y, sr, a.chord, a.second)
-    if a.first is not None:
-        t = t[int(np.argmin(abs(t - a.first))):]
+    t, _, _ = chord_starts(y, sr, a.chord, a.second, a.first, a.beats)
     s = t.copy(); s[1:-1] = 0.5 * t[1:-1] + 0.25 * (t[:-2] + t[2:])
     s = np.r_[s, s[-1] + np.median(np.diff(s))]
     slots = []

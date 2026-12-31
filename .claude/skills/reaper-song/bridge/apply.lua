@@ -59,6 +59,12 @@ local ok, err = pcall(function()
     reaper.SetMediaTrackInfo_Value(tr, "D_VOL", 10 ^ (v[2] / 20))
     out("vol", v[1], string.format("%.1f -> %.1f dB", was, v[2]))
   end
+  for _, m in ipairs(A.mute or {}) do
+    local tr = track(m[1])
+    local was = reaper.GetMediaTrackInfo_Value(tr, "B_MUTE")
+    reaper.SetMediaTrackInfo_Value(tr, "B_MUTE", m[2])
+    out("mute", m[1], string.format("%d -> %d", was, m[2]))
+  end
   for _, v in ipairs(A.itemvol) do
     local tr = track(v[1])
     for k = 0, reaper.CountTrackMediaItems(tr) - 1 do

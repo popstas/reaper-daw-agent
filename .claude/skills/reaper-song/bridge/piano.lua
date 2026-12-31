@@ -22,12 +22,15 @@ local function sampler(tr, z)
 end
 if reaper.IsProjectDirty(0) == 1 then error("в проекте несохранённые правки, сначала сохранить") end
 local _, path = reaper.EnumProjects(-1); out("project", path)
-local ref = track(A.ref)
-local it0 = reaper.GetTrackMediaItem(ref, 0)
-local tk0 = it0 and reaper.GetActiveTake(it0)
-if not tk0 then error("нет айтема на " .. A.ref) end
-if reaper.CountTrackMediaItems(ref) > 1 then error(A.ref .. ": несколько айтемов, время файла не совпадает с таймлайном") end
-local off = reaper.GetMediaItemInfo_Value(it0, "D_POSITION") - reaper.GetMediaItemTakeInfo_Value(tk0, "D_STARTOFFS")
+local off = 0
+if not A.timeline then
+  local ref = track(A.ref)
+  local it0 = reaper.GetTrackMediaItem(ref, 0)
+  local tk0 = it0 and reaper.GetActiveTake(it0)
+  if not tk0 then error("нет айтема на " .. A.ref) end
+  if reaper.CountTrackMediaItems(ref) > 1 then error(A.ref .. ": несколько айтемов, нужны timeline.py и --timeline") end
+  off = reaper.GetMediaItemInfo_Value(it0, "D_POSITION") - reaper.GetMediaItemTakeInfo_Value(tk0, "D_STARTOFFS")
+end
 reaper.Undo_BeginBlock()
 local ok, err = pcall(function()
   local has, tr = pcall(track, A.track)

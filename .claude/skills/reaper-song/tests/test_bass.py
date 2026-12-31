@@ -26,3 +26,8 @@ def test_monophonic_and_in_range():
                 b = bass.bar(st, cur, nxt, SCALE)
                 assert all(x[1] <= y[0] for x, y in zip(b, b[1:]))
                 assert all(bass.LOW <= x[2] <= bass.HIGH for x in b)
+
+
+def test_accents_move_notes():
+    assert [x[0] for x in bass.bar('pulse', AM, C, SCALE, (0, 2, 6))] == [0, 2, 6]
+    assert [x[0] for x in bass.bar('walk4', AM, C, SCALE)] == [0, 2, 4, 6]

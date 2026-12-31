@@ -12,6 +12,7 @@ bv.txt - `голоса: сколько аккордов`: rest - молчит; 3
   rest: 34
   3: 16
   3,8: 16
+--key - тональность (Bm): ступени, которых нет в названных аккордах, иначе уедут на соседнюю ноту.
 Терция звучит дважды, слева и справа, с разной задержкой и расстройкой; октава - ближе к середине.
 Согласные и паузы приглушены: свистящие в бэке раздваиваются, а в паузах микрофон слышит гитару.
 """
@@ -77,15 +78,16 @@ def main():
     from parselmouth.praat import call
     from bass import read_song
     from organ import grid
-    from piano import parse_chord
+    from piano import key_scale, parse_chord
     ap = argparse.ArgumentParser()
     ap.add_argument('guitar'); ap.add_argument('mic'); ap.add_argument('--chord', type=float, required=True)
     ap.add_argument('--second', type=int, default=4); ap.add_argument('--first', type=float)
-    ap.add_argument('--song', required=True); ap.add_argument('--plan', required=True); ap.add_argument('-o', required=True)
+    ap.add_argument('--song', required=True); ap.add_argument('--plan', required=True); ap.add_argument('--key')
+    ap.add_argument('--beats', type=int, help='4 - аккорд на такт, см. piano.py'); ap.add_argument('-o', required=True)
     a = ap.parse_args()
-    g = grid(a.guitar, a.chord, a.second, a.first)
+    g = grid(a.guitar, a.chord, a.second, a.first, a.beats)
     chords = [c[2][1] for c in read_song(a.song, parse_chord, None)]
-    scale = scale_for({pc for c in chords for pc in c}, chords)
+    scale = scale_for({pc for c in chords for pc in c} | (key_scale(a.key) if a.key else set()), chords)
     plan = read_plan(a.plan)
     y, sr = sf.read(a.mic, dtype='float64'); y = y if y.ndim == 1 else y.mean(1)
     out = np.zeros((len(y), 2))

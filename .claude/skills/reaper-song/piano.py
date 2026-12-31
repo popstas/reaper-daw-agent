@@ -10,6 +10,8 @@
 --chord - сколько секунд звучит один аккорд. Начало аккорда ищется по акцентам: верха гитары (выше 2 кГц), удар на первой
 восьмой и на --second-й (по умолчанию 4-я: бой 3-3-2). Определитель долей librosa не годится: на «Новой дороге 2» он сел на слабую
 восьмую перед ударом, пианино опережало гитару на 0.14 с, а в конце сетка съехала обратно.
+--beats 4 - аккорд длится такт из четырёх четвертей (--chord - длина такта): сетка ищется по полутактам и делится на четверти,
+с какой из них начинается такт, задаёт --first. «Ершалаим» 01.01: аккорд менялся на второй четверти найденного полутакта.
 --first - время первого аккорда, без него первый найденный. Время везде - время файла дубля.
 
 song.txt, строка на часть, аккордов подряд сколько нужно, `x4` в конце - повторить:
@@ -93,10 +95,37 @@ def downbeats(y, sr, period, second):
     return np.array(r[::-1]) * dt, acc, dt
 
 
+def quarters(t):
+    """Полутакты -> четверти: середины между ними, по одной четверти до первого и после последнего."""
+    q = np.empty(2 * len(t) + 1); q[1::2] = t; q[2:-1:2] = (t[:-1] + t[1:]) / 2
+    q[0], q[-1] = t[0] - (t[1] - t[0]) / 2, t[-1] + (t[-1] - t[-2]) / 2
+    return q
+
+
+def chord_starts(y, sr, chord, second, first=None, beats=None):
+    """Начала аккордов с --first; beats=4 - аккорд на такт из четвертей, начинается с любой из них."""
+    if beats not in (None, 4):
+        sys.exit('--beats: поддержан только такт из 4 четвертей')
+    t, acc, dt = downbeats(y, sr, chord / 2 if beats else chord, second)
+    if beats:
+        t = quarters(t)
+    if first is not None:
+        t = t[int(np.argmin(abs(t - first))):]
+    return (t[::beats] if beats else t), acc, dt
+
+
+def key_scale(name):
+    """Гамма тональности: `Bm` - натуральный минор, `D` - мажор."""
+    root, pcs, _ = parse_chord(name)
+    return {(root + i) % 12 for i in ((0, 2, 3, 5, 7, 8, 10) if (root + 3) % 12 in pcs else (0, 2, 4, 5, 7, 9, 11))}
+
+
 def snap(y, sr, t, win=0.05):
     """Атака удара рядом с долей: самый резкий подъём верхов (выше 2 кГц) за 5 мс; нет удара - сама доля."""
     a = max(0, int((t - win - 0.03) * sr)); seg = y[a:int((t + win + 0.03) * sr)]
     n = int(sr * 0.001)
+    if len(seg) < 6 * n:    # доля за концом записи
+        return t, False
     env = np.sqrt(np.convolve(seg ** 2, np.ones(3 * n) / (3 * n), 'same'))[::n] + 1e-5
     d = 20 * np.log10(env[5:] / env[:-5])
     tt = a / sr + np.arange(len(d)) * n / sr
@@ -111,12 +140,10 @@ def main():
     ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--accents', default='1,4,7'); ap.add_argument('--first', type=float)
     ap.add_argument('--shift', type=float, default=0, help='сдвиг партии в восьмых: -1 - вариант в слабую долю')
-    ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
+    ap.add_argument('--beats', type=int); ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
-    t, acc, dt = downbeats(y, sr, a.chord, a.second)
-    if a.first is not None:
-        t = t[int(np.argmin(abs(t - a.first))):]
+    t, acc, dt = chord_starts(y, sr, a.chord, a.second, a.first, a.beats)
     fmt = lambda x: f'{int(x // 60)}:{x % 60:05.2f}'
     d = np.diff(t); t = np.r_[t, t[-1] + np.median(d)]; d = np.diff(t)
     prof = [np.mean([acc[min(len(acc) - 1, int((x + k * w / 8) / dt))] for x, w in zip(t, d)]) for k in range(8)]
