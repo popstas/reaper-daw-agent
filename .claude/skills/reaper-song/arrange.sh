@@ -16,6 +16,7 @@ esac
 have=$( { printf 'local A = {proj = [==[%s]==]}\n' "$PROJ"; cat "$DIR/bridge/select.lua"
   echo 'for i = 0, reaper.CountTracks(0) - 1 do out("TR", (select(2, reaper.GetTrackName(reaper.GetTrack(0, i))))) end'; } | bash "$DIR/bridge/bridge.sh")
 new() { ! grep -qxF "TR"$'\t'"$1" <<< "$have"; }
+rv=mic; new mic && rv=guitar   # голос и гитара одной записью (Zoom): трека mic нет
 a=()
 midi() { # файл дорожка инструмент фейдер
   [ -f "$P/$1" ] || return 0
@@ -31,14 +32,14 @@ for t in "piano.tsv|piano||-4.5" "piano_weak.tsv|piano слабая||-4.5" "bass
   midi "$f" "$n" "$fx" "$v"
   new "$n" || continue
   case $n in
-    piano*) a+=(--addfx "$n:JS:sstillwell/hpflpf@4Front" --copyfx "$n:mic:ReaVerb" --set "$n:hpflpf:0=110" --set "$n:hpflpf:1=9000");;
-    орган) a+=(--copyfx "$n:mic:ReaVerb@hpflpf");;
+    piano*) a+=(--addfx "$n:JS:sstillwell/hpflpf@4Front" --copyfx "$n:$rv:ReaVerb" --set "$n:hpflpf:0=110" --set "$n:hpflpf:1=9000");;
+    орган) a+=(--copyfx "$n:$rv:ReaVerb@hpflpf");;
   esac
   case $n in "piano слабая"|drums*) a+=(--mute "$n=1");; esac
 done
 if [ -f "$P/back.wav" ]; then
   bash "$DIR/addtake.sh" "$PROJ" "$P/back.wav" --track "бэк" --vol 2.5 ${tl[@]+"${tl[@]}"} | grep -E '^(ERR|item)'
-  n="бэк"; new "$n" && a+=(--addfx "$n:JS:sstillwell/hpflpf" --addfx "$n:JS:sstillwell/1175@hpflpf" --copyfx "$n:mic:ReaVerb@1175"
+  n="бэк"; new "$n" && a+=(--addfx "$n:JS:sstillwell/hpflpf" --addfx "$n:JS:sstillwell/1175@hpflpf" --copyfx "$n:$rv:ReaVerb@1175"
     --set "$n:hpflpf:0=180" --set "$n:hpflpf:1=7000" --set "$n:1175:0=-18" --set "$n:1175:1=5" --set "$n:1175:2=3")
 fi
 [ ${#a[@]} -eq 0 ] || bash "$DIR/apply.sh" "${a[@]}" "$PROJ" | grep -E 'ERR|error|saved|mute'
