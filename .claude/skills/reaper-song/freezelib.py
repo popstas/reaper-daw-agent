@@ -146,8 +146,14 @@ def _muted(track_text):
     return bool(m and m.group(1) == '1')
 
 
-def track_key(track_text, fxs, point):
-    return _sha([_stable(t) for t in _items(track_text)] + [_stable(f['text']) for f in fxs[:point + 1]]
+def _preset(fx):
+    """4Front после повторного открытия проекта дописывает в состояние имя пресета «Default»; звук тот же."""
+    t = _stable(fx['text'])
+    return re.sub(r'(?m)^(\s*)AERlZmF1bHQAAAAAAA==$', r'\1AAAAAAAA', t) if '4Front' in fx['name'] else t
+
+
+def track_key(track_text, fxs, point, raw=False):
+    return _sha([_stable(t) for t in _items(track_text)] + [_stable(f['text']) if raw else _preset(f) for f in fxs[:point + 1]]
                 + [_fx_flag(track_text)])
 
 
@@ -162,7 +168,7 @@ def plan(rpp_text, mac=False):
         fxs = track_fx(t['text']); pt = freeze_point(fxs, mac)
         if pt is None: continue
         out.append(dict(index=t['index'], name=t['name'], point=pt, after=re.sub(r'^\w+: ', '', fxs[pt]['name']),
-                        key=track_key(t['text'], fxs, pt), file=f"{sub}/{t['index'] + 1:02d}.wav"))
+                        key=track_key(t['text'], fxs, pt), raw=track_key(t['text'], fxs, pt, raw=True), file=f"{sub}/{t['index'] + 1:02d}.wav"))
     return out
 
 
@@ -186,7 +192,7 @@ def freeze_status(folder, entry):
     """'ok' - запись, имя и отпечаток совпали и wav есть; 'stale' - запись не совпала; 'missing' - нет записи или wav."""
     rec = freeze_record(folder, entry)
     if rec is None: return 'missing'
-    if rec.get('name') != entry['name'] or rec.get('key') != entry['key']: return 'stale'
+    if rec.get('name') != entry['name'] or rec.get('key') not in (entry['key'], entry.get('raw')): return 'stale'   # raw - стемы до 01.01.2027
     return 'ok' if os.path.exists(os.path.join(folder, entry['file'])) else 'missing'
 
 

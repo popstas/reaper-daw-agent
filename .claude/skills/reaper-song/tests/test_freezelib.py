@@ -159,3 +159,12 @@ def test_key_ignores_midi_editor_view(rpp_text):
     t = split_tracks(rpp_text)[1]; fx = track_fx(t['text']); k = track_key(t['text'], fx, 0)
     txt = t['text'].replace('      <SOURCE MIDI\n', '      <SOURCE MIDI\n        CFGEDITVIEW 0 0.1 64 12 0 -1 -1 0\n        CFGEDIT 1 1 0 1 0 0 1 1 1 1 1 0.125 10 10 1000 800\n')
     assert txt != t['text'] and track_key(txt, track_fx(txt), 0) == k
+
+
+def test_4front_default_preset_name_keeps_key():
+    def project(tail):
+        return '\n'.join(['<REAPER_PROJECT 0.1', '  <TRACK', '    NAME piano', '    MUTESOLO 0 0 0', '    FX 1', '    <FXCHAIN', '      BYPASS 0 0 0',
+                          '      <VST "VSTi: 4Front Piano Module (4Front)" "4Front Piano x64.dll" 0 ""', '        AAAAgA==', '        ' + tail, '      >', '    >', '  >', '>'])
+    a, b, c = (plan(project(t), mac=True)[0] for t in ('AAAAAAAA', 'AERlZmF1bHQAAAAAAA==', 'BBBBBBBB'))
+    assert a['key'] == b['key'] != c['key']
+    assert a['raw'] != b['raw']
