@@ -12,6 +12,9 @@
 восьмую перед ударом, пианино опережало гитару на 0.14 с, а в конце сетка съехала обратно.
 --beats 4 - аккорд длится такт из четырёх четвертей (--chord - длина такта): сетка ищется по полутактам и делится на четверти,
 с какой из них начинается такт, задаёт --first. «Ершалаим» 01.01: аккорд менялся на второй четверти найденного полутакта.
+--beats 2 - аккорд на полтакта (--chord - длина полутакта): сетка делится на четверти, берётся каждая вторая с --first.
+--grid файл - свои начала аккордов вместо поиска (секунды или м:сс.с первым словом строки): темп плывёт, есть укороченные такты.
+Стиль занимает весь аккорд, поэтому укороченному - hold у пианино и long у баса.
 --first - время первого аккорда, без него первый найденный. Время везде - время файла дубля.
 
 song.txt, строка на часть, аккордов подряд сколько нужно, `x4` в конце - повторить:
@@ -35,12 +38,12 @@ from scipy.signal import butter, sosfiltfilt
 
 NOTES = 'C C# D D# E F F# G G# A A# B'.split()
 QUAL = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 7, 10), 'm7': (0, 3, 7, 10), 'maj7': (0, 4, 7, 11), 'sus4': (0, 5, 7),
-        'sus2': (0, 2, 7), '7sus4': (0, 5, 7, 10), '6': (0, 4, 7, 9), 'm6': (0, 3, 7, 9), 'dim': (0, 3, 6), 'add9': (0, 2, 4, 7)}
+        'sus2': (0, 2, 7), '7sus4': (0, 5, 7, 10), '6': (0, 4, 7, 9), 'm6': (0, 3, 7, 9), 'dim': (0, 3, 6), 'add9': (0, 2, 4, 7), '5': (0, 7)}
 HOP = 256
 
 
 def parse_chord(name):
-    m = re.fullmatch(r'([A-GH])([#b]?)(maj7|m7|m6|m|7sus4|7|6|sus4|sus2|dim|add9|)(?:/([A-GH])([#b]?))?', name)
+    m = re.fullmatch(r'([A-GH])([#b]?)(maj7|m7|m6|m|7sus4|7|6|5|sus4|sus2|dim|add9|)(?:/([A-GH])([#b]?))?', name)
     if not m:
         sys.exit(f'не понял аккорд {name}')
     pc = lambda l, a: (NOTES.index({'H': 'B'}.get(l, l)) + {'#': 1, 'b': -1, '': 0}[a or '']) % 12
@@ -49,16 +52,16 @@ def parse_chord(name):
 
 
 def right_hand(root, pcs, prev):
-    """Три ноты правой руки в G3-A4, ближайшие к прошлому аккорду; у септаккордов без тоники (она в басу)."""
+    """Три ноты правой руки в G3-A4 (у квинты две), ближайшие к прошлому аккорду; у септаккордов без тоники (она в басу)."""
     use = [p for p in pcs if p != root] if len(pcs) > 3 else pcs
     best = None
     for lo in range(55, 65):
         if lo % 12 not in use:
             continue
         v = [lo]
-        while len(v) < 3:
+        while len(v) < min(3, len(use)):
             v.append(next(n for n in range(v[-1] + 1, v[-1] + 13) if n % 12 in use and n % 12 not in {x % 12 for x in v}))
-        cost = sum(abs(a - b) for a, b in zip(v, prev)) if prev else abs(sum(v) / 3 - 63)
+        cost = sum(abs(a - b) for a, b in zip(v, prev)) if prev else abs(sum(v) / len(v) - 63)
         if v[-1] <= 69 and (best is None or cost < best[0]):
             best = (cost, v)
     return best[1]
@@ -102,11 +105,33 @@ def quarters(t):
     return q
 
 
-def chord_starts(y, sr, chord, second, first=None, beats=None):
-    """Начала аккордов с --first; beats=4 - аккорд на такт из четвертей, начинается с любой из них."""
-    if beats not in (None, 4):
-        sys.exit('--beats: поддержан только такт из 4 четвертей')
-    t, acc, dt = downbeats(y, sr, chord / 2 if beats else chord, second)
+def read_grid(path):
+    """Начала аккордов из файла: первое число каждой строки - секунды или м:сс.с, дальше что угодно."""
+    sec = lambda x: float(x.split(':')[0]) * 60 + float(x.split(':')[1]) if ':' in x else float(x)
+    t = np.array([sec(l.split()[0]) for l in open(path, encoding='utf-8') if l.strip() and not l.startswith('#')])
+    if len(t) < 2 or (np.diff(t) <= 0).any():
+        sys.exit(f'{path}: нужно хотя бы два начала аккордов по возрастанию')
+    return t
+
+
+def smooth(t):
+    """Сглаженные доли для баса, органа и хора; рядом с укороченным аккордом (соседние длины разошлись на четверть) - как есть."""
+    s, d = t.copy(), np.diff(t)
+    even = abs(d[1:] - d[:-1]) < 0.25 * np.minimum(d[1:], d[:-1])
+    s[1:-1] = np.where(even, 0.5 * t[1:-1] + 0.25 * (t[:-2] + t[2:]), t[1:-1])
+    return s
+
+
+def chord_starts(y, sr, chord, second, first=None, beats=None, grid=None):
+    """Начала аккордов с --first; beats - четвертей в аккорде (4 - такт, 2 - полтакта), начинается с любой из них; grid - файл начал."""
+    if beats not in (None, 2, 4):
+        sys.exit('--beats: 4 (аккорд на такт) или 2 (на полтакта)')
+    if grid:
+        t = read_grid(grid); _, acc, dt = downbeats(y, sr, chord or float(np.median(np.diff(t))), second)
+        return t, acc, dt
+    if not chord:
+        sys.exit('нужно --chord или --grid')
+    t, acc, dt = downbeats(y, sr, chord / 2 if beats == 4 else chord, second)
     if beats:
         t = quarters(t)
     if first is not None:
@@ -137,13 +162,13 @@ def snap(y, sr, t, win=0.05):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
+    ap.add_argument('wav'); ap.add_argument('--chord', type=float); ap.add_argument('--grid'); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--accents', default='1,4,7'); ap.add_argument('--first', type=float)
     ap.add_argument('--shift', type=float, default=0, help='сдвиг партии в восьмых: -1 - вариант в слабую долю')
     ap.add_argument('--beats', type=int); ap.add_argument('--song'); ap.add_argument('-o'); ap.add_argument('--tail', type=float, default=4)
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
-    t, acc, dt = chord_starts(y, sr, a.chord, a.second, a.first, a.beats)
+    t, acc, dt = chord_starts(y, sr, a.chord, a.second, a.first, a.beats, a.grid)
     fmt = lambda x: f'{int(x // 60)}:{x % 60:05.2f}'
     d = np.diff(t); t = np.r_[t, t[-1] + np.median(d)]; d = np.diff(t)
     prof = [np.mean([acc[min(len(acc) - 1, int((x + k * w / 8) / dt))] for x, w in zip(t, d)]) for k in range(8)]
@@ -196,7 +221,7 @@ def main():
         elif st == 'arp':
             add(t0, t1, bass(bs, False), v)
             for j in range(3):
-                add(q[j], t1, rh[j], v - 6)
+                add(q[j], t1, rh[j % len(rh)], v - 6)
         else:
             low = st == 'full'
             add(t0, t1, bass(bs, False), v)

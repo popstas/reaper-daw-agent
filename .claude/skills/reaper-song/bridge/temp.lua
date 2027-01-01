@@ -108,6 +108,12 @@ function temp_playrate()
   out("playrate", string.format("%.2f -> %.2f на время рендера", r, reaper.Master_GetPlayRate(0)))
 end
 
+-- путь файла для ssh: D: на nb - подстановка C: (subst) в сеансе пользователя, ssh её не видит
+function temp_ssh_path(p)
+  local c = "C" .. p:sub(2)
+  return p:match("^[D-Zd-z]:") and reaper.file_exists(c) and c or p
+end
+
 -- настройки рендера проекта и выделение треков: запомнить и поставить на откат
 function temp_render_settings()
   for _, k in ipairs({"RENDER_SETTINGS", "RENDER_BOUNDSFLAG"}) do

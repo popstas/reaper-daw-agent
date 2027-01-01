@@ -59,12 +59,12 @@ def main():
     import librosa
     from piano import parse_chord
     ap = argparse.ArgumentParser()
-    ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
+    ap.add_argument('wav'); ap.add_argument('--chord', type=float); ap.add_argument('--grid', help='свои начала аккордов, см. piano.py'); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--first', type=float); ap.add_argument('--song', required=True); ap.add_argument('-o', required=True)
-    ap.add_argument('--tail', type=float, default=4); ap.add_argument('--beats', type=int, help='4 - аккорд на такт, см. piano.py')
+    ap.add_argument('--tail', type=float, default=4); ap.add_argument('--beats', type=int, help='4 - аккорд на такт, 2 - на полтакта, см. piano.py')
     ap.add_argument('--accents', default='1,4,7')
     a = ap.parse_args()
-    s = grid(a.wav, a.chord, a.second, a.first, a.beats)
+    s = grid(a.wav, a.chord, a.second, a.first, a.beats, a.grid)
     slots = read_song(a.song, parse_chord, STYLES, by_root=True)
     if len(slots) > len(s) - 1:
         sys.exit(f'в партии {len(slots)} аккордов, в записи {len(s) - 1}')
@@ -75,13 +75,13 @@ def main():
             f.write('%.4f\t%.4f\t%d\t%d\n' % n)
 
 
-def grid(wav, chord, second, first, beats=None):
+def grid(wav, chord, second, first, beats=None, file=None):
     """Сглаженные начала аккордов, как у ударных и баса, плюс конец последнего."""
     import librosa
-    from piano import chord_starts
+    from piano import chord_starts, smooth
     y, sr = librosa.load(wav, sr=22050, mono=True)
-    t, _, _ = chord_starts(y, sr, chord, second, first, beats)
-    s = t.copy(); s[1:-1] = 0.5 * t[1:-1] + 0.25 * (t[:-2] + t[2:])
+    t, _, _ = chord_starts(y, sr, chord, second, first, beats, file)
+    s = smooth(t)
     return np.r_[s, s[-1] + np.median(np.diff(s))]
 
 

@@ -84,10 +84,10 @@ local ok, err = pcall(function()
       os.remove(dest) -- os.rename в Windows не пишет поверх существующего
       local r, e = os.rename(A.dir .. f, dest)
       if not r then error("мастер не перенесён: " .. tostring(e)) end
-      out("MASTER", dest)
+      out("MASTER", temp_ssh_path(dest))
     elseif num and num > 0 then
       local _, tn = reaper.GetTrackName(reaper.GetTrack(0, num - 1))
-      out("STEM", num - 1, A.dir .. f, tn); n = n + 1
+      out("STEM", num - 1, temp_ssh_path(A.dir .. f), tn); n = n + 1
     end
   end
   if n ~= #A.tracks then error("стемов " .. n .. " вместо " .. #A.tracks .. " в " .. A.dir) end

@@ -33,13 +33,13 @@ def main():
     from bass import read_song
     from piano import HOP, chord_starts, parse_chord
     ap = argparse.ArgumentParser()
-    ap.add_argument('wav'); ap.add_argument('--chord', type=float, required=True); ap.add_argument('--second', type=int, default=4)
+    ap.add_argument('wav'); ap.add_argument('--chord', type=float); ap.add_argument('--grid', help='свои начала аккордов, см. piano.py'); ap.add_argument('--second', type=int, default=4)
     ap.add_argument('--first', type=float); ap.add_argument('--beats', type=int); ap.add_argument('--song', required=True)
     a = ap.parse_args()
     names = read_song(a.song, lambda c: (c, [c], c), None, by_root=True)
     names = [n[2][0] for n in names]
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
-    t = chord_starts(y, sr, a.chord, a.second, a.first, a.beats)[0]
+    t = chord_starts(y, sr, a.chord, a.second, a.first, a.beats, a.grid)[0]
     t = np.r_[t, min(len(y) / sr, t[-1] + np.median(np.diff(t)))]
     C = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=HOP, fmin=librosa.note_to_hz('E2'), n_octaves=4)
     tpl, bad = templates(sorted(set(names)), parse_chord), 0

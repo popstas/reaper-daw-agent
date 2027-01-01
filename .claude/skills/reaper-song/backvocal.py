@@ -80,12 +80,12 @@ def main():
     from organ import grid
     from piano import key_scale, parse_chord
     ap = argparse.ArgumentParser()
-    ap.add_argument('guitar'); ap.add_argument('mic'); ap.add_argument('--chord', type=float, required=True)
+    ap.add_argument('guitar'); ap.add_argument('mic'); ap.add_argument('--chord', type=float); ap.add_argument('--grid', help='свои начала аккордов, см. piano.py')
     ap.add_argument('--second', type=int, default=4); ap.add_argument('--first', type=float)
     ap.add_argument('--song', required=True); ap.add_argument('--plan', required=True); ap.add_argument('--key')
-    ap.add_argument('--beats', type=int, help='4 - аккорд на такт, см. piano.py'); ap.add_argument('-o', required=True)
+    ap.add_argument('--beats', type=int, help='4 - аккорд на такт, 2 - на полтакта, см. piano.py'); ap.add_argument('-o', required=True)
     a = ap.parse_args()
-    g = grid(a.guitar, a.chord, a.second, a.first, a.beats)
+    g = grid(a.guitar, a.chord, a.second, a.first, a.beats, a.grid)
     chords = [c[2][1] for c in read_song(a.song, parse_chord, None)]
     scale = scale_for({pc for c in chords for pc in c} | (key_scale(a.key) if a.key else set()), chords)
     plan = read_plan(a.plan)
@@ -98,6 +98,7 @@ def main():
         while e < len(plan) and plan[e] == plan[k]: e += 1
         if plan[k]:
             def quiet(t):   # граница - в самом тихом месте рядом, чтобы не резать слово
+                t = min(t, len(y) / sr)   # mic короче гитары, план - до конца
                 i0, i1 = int(max(0, t - .5) * sr), int(min(len(y) / sr, t + .4) * sr)
                 return i0 + int(np.argmin(env[i0:i1]))
             i0, i1 = quiet(g[k]), quiet(g[min(e, len(g) - 1)])

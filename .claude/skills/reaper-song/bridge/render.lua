@@ -35,7 +35,7 @@ local ok, err = pcall(function()
     local r, e = os.rename(target, dest)
     if not r then error("файл рендера не переименован: " .. tostring(e)) end
   end
-  out("DEST", dest)
+  out("DEST", temp_ssh_path(dest))
 end)
 temp_finish(dirty0)
 if not ok then error(err) end

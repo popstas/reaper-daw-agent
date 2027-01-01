@@ -14,7 +14,10 @@ new() { ! grep -qxF "TR"$'\t'"$1" <<< "$have"; }
 a=()
 midi() { # файл дорожка инструмент фейдер
   [ -f "$P/$1" ] || return 0
-  bash "$DIR/piano.sh" "$PROJ" "$P/$1" --track "$2" ${3:+--fx "$3"} --vol "$4" ${tl[@]+"${tl[@]}"} | grep -E '^(ERR|notes)' | sed "s/^/$2: /"
+  local r   # при ошибке - весь ответ: одной строкой ERR причины не видно
+  r=$(bash "$DIR/piano.sh" "$PROJ" "$P/$1" --track "$2" ${3:+--fx "$3"} --vol "$4" ${tl[@]+"${tl[@]}"} 2>&1) || { echo "$2: $r" >&2; return 1; }
+  if grep -q '^ERR' <<< "$r"; then echo "$2: $r" >&2; return 1; fi
+  grep '^notes' <<< "$r" | sed "s/^/$2: /"
 }
 for t in "piano.tsv|piano||-4.5" "piano_weak.tsv|piano слабая||-4.5" "bass.tsv|bass|bass|-10.5" "organ.tsv|орган|organ-bright|-26"; do
   IFS='|' read -r f n fx v <<< "$t"; [ -f "$P/$f" ] || continue
