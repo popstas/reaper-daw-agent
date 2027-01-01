@@ -198,7 +198,7 @@ def launch(reaper, ini, job, project, timeout):
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('id'); ap.add_argument('project')
-    ap.add_argument('--slots', type=int, default=3); ap.add_argument('--timeout', type=float, default=900)
+    ap.add_argument('--slots', type=int, default=2); ap.add_argument('--timeout', type=float, default=900)
     ap.add_argument('--idle', type=float, default=30); ap.add_argument('--idle-max', type=float, default=600)
     ap.add_argument('--reaper', default='/Applications/REAPER.app/Contents/MacOS/REAPER')
     a = ap.parse_args(argv)
