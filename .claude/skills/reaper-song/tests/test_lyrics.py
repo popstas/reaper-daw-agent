@@ -36,3 +36,16 @@ def test_missing_line_is_none():
 def test_dotenv_drops_comment(tmp_path):
     f = tmp_path / '.env'; f.write_text('A=1\nK="abc"   # рабочий\n', encoding='utf-8')
     assert lyrics.dotenv(str(f), 'K') == 'abc' and lyrics.dotenv(str(f), 'Z') == ''
+
+
+def test_tabs_and_labels_are_not_lyrics():
+    t = """[Припев]:
+"Припев": C#m Emaj7 F# Emaj7
+e -0-----------------
+G#m - xx4664
+Am F C G6 x 2
+e 3 3 3 3 3 3
+Припев повторяется в голове
+Круговороты -ты -ты -ты
+Приду ль, блин, в далёкий мой Dublin,"""
+    assert [l.split()[0] for _, l in lyrics.lines(t)] == ['Припев', 'Круговороты', 'Приду']

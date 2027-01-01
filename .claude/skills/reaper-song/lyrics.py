@@ -66,6 +66,9 @@ def lines(text):
             gap = gap or not l.strip(); continue
         if all(chord(re.split(r'[/(]', w)[0]) or not norm(w) for w in ws):
             continue
+        if re.match(r'\s*["«\[]?(вступление|куплет|припев|проигрыш|эпилог|кода|бридж)\W*(\d\W*)?(:|\]|$)', l, re.I) or re.search(r'--|[xх\d]{4,}', l) \
+                or len(re.findall('[а-яё]', l, re.I)) < len(re.findall('[a-z0-9#]', l, re.I)):
+            continue        # пометка части, табулатура, аппликатура
         part += gap; gap = False; out.append((part, ' '.join(ws)))
     return out
 
