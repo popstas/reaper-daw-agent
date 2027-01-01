@@ -16,7 +16,7 @@ disable-model-invocation: true
 |---|---|
 | `analyze.py` напечатал паузу внутри песни или пользователь говорит, что переиграл кусок | [references/splice.md](references/splice.md) |
 | начало или конец дубля не обрезаны, спорный рез | [references/trim.md](references/trim.md) |
-| просят пианино, бас, орган, ударные, перкуссию, бэк-вокал | [references/piano-drums.md](references/piano-drums.md) |
+| просят пианино, бас, орган, ударные, перкуссию, бэк-вокал; нужны аккорды или структура песни (`chordsheet.py`, база пользователя) | [references/piano-drums.md](references/piano-drums.md) |
 | правка шаблона, состав цепочек, шумодав и его слайдеры, шум или писк гитары, кнопки ASIO / WASAPI и скорости | [references/template.md](references/template.md) |
 | на треках нет цепочек шаблона, модель проект не считает, запись Zoom H2e | [references/old-projects.md](references/old-projects.md) |
 | сравнить с чужим мастером, наложить мастера, ширина и моно низа | [references/mastering.md](references/mastering.md) |
