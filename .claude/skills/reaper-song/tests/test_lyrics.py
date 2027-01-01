@@ -31,3 +31,8 @@ def test_place_survives_mistakes_and_extra_words():
 def test_missing_line_is_none():
     rows, _ = lyrics.place(words('перепугано сердце бьется в горло и грудь', 50.), TEXT)
     assert rows[0][2] is None and rows[2][2] == 50.0
+
+
+def test_dotenv_drops_comment(tmp_path):
+    f = tmp_path / '.env'; f.write_text('A=1\nK="abc"   # рабочий\n', encoding='utf-8')
+    assert lyrics.dotenv(str(f), 'K') == 'abc' and lyrics.dotenv(str(f), 'Z') == ''

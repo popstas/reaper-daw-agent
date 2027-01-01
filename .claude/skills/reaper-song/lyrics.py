@@ -6,7 +6,7 @@
   python3 lyrics.py <mic.wav> "Гражданская Оборона - Туман" [-o lines.tsv] [--words words.json] [--dry-run]
 
 Наружу уходит только дорожка голоса (моно 16 кГц), без имени файла и текста, с mip_opt_out (не для обучения моделей).
-Ключ - DEEPGRAM_API_KEY в окружении или .env в корне репозитория. Ответ кэшируется в ~/.cache/reaper-song/stt по содержимому
+Ключ - DEEPGRAM_API_KEY в окружении или .env в корне репозитория; DEEPGRAM_KEY_FILE там же - путь к чужому .env с этим ключом. Ответ кэшируется в ~/.cache/reaper-song/stt по содержимому
 файла: повторный запуск ничего не отправляет. --words - взять слова из файла ([{word, start, end}, ...]) вместо Deepgram.
 Печатает строки текста по куплетам: время, сколько слов узнано; "~" - время прикинуто по соседям. Ниже - спетое, чего в тексте нет
 (повтор припева, распевка). Точность - до слога, для формы (где куплет, припев, бэк); на долю такта не годится.
@@ -20,13 +20,21 @@ norm = lambda w: re.sub(r'[^а-яa-z0-9]', '', w.lower().replace('ё', 'е'))
 mmss = lambda t: f'{int(t // 60)}:{t % 60:04.1f}'
 
 
+def dotenv(path, name):
+    """значение из .env без кавычек и хвостового комментария"""
+    path = os.path.expanduser(path)
+    if os.path.exists(path):
+        for l in open(path, encoding='utf-8'):
+            if l.startswith(name + '='):
+                return re.sub(r'\s+#.*', '', l.split('=', 1)[1]).strip().strip('"\'')
+    return ''
+
+
 def key():
-    k = os.environ.get('DEEPGRAM_API_KEY')
-    f = os.path.join(ROOT, '.env')
-    if not k and os.path.exists(f):
-        k = next((l.split('=', 1)[1].strip().strip('"\'') for l in open(f, encoding='utf-8') if l.startswith('DEEPGRAM_API_KEY=')), '')
+    env = os.path.join(ROOT, '.env'); name = 'DEEPGRAM_API_KEY'; other = os.environ.get('DEEPGRAM_KEY_FILE') or dotenv(env, 'DEEPGRAM_KEY_FILE')
+    k = os.environ.get(name) or dotenv(env, name) or (dotenv(other, name) if other else '')
     if not k:
-        sys.exit('нет DEEPGRAM_API_KEY ни в окружении, ни в .env')
+        sys.exit('нет DEEPGRAM_API_KEY: ни в окружении, ни в .env, ни в файле DEEPGRAM_KEY_FILE')
     return k
 
 
