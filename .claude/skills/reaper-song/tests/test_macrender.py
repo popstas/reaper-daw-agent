@@ -1,5 +1,5 @@
 """macrender: заморозка для мака, отказ на том, чего на маке нет, Lua задания, общий разбор правок, настройки REAPER."""
-import argparse, base64, os, shutil, struct, subprocess
+import argparse, base64, json, os, shutil, struct, subprocess, time
 
 import pytest
 
@@ -160,10 +160,10 @@ def rs5k(path):
 def test_sample_paths_replaced_before_reaper_opens_project(folder):
     text = rpp(GUITAR, track('bass', [rs5k(WIN)])).replace('\n', '\r\n')
     mac = '/Users/u/reaper-render/shared/files/C/bass_28.wav'
-    assert macrun.missing_files(text, str(folder)) == ['Media\\g.wav', WIN]   # до подмены REAPER спросил бы окном
+    assert {WIN, 'Media\\g.wav'} <= set(macrun.missing_files(text, str(folder), set()))   # до подмены REAPER спросил бы окном
     out = macrun.remap_samples(text, {WIN: mac})
     assert macrender.fx_paths(freezelib.track_fx(freezelib.split_tracks(out)[1]['text'])[0]['text']) == []
-    assert macrun.missing_files(out.replace('Media\\g.wav', 'Media/g.wav'), str(folder)) == []
+    assert macrun.missing_files(out, str(folder), set())[0] == mac   # подменённый путь тоже проверяется
     rows = [l.strip() for l in out.split('\r\n') if l.startswith('        ') and 'FILE' not in l and 'SOURCE' not in l]
     start = next(i for i, r in enumerate(rows) if base64.b64decode(r).startswith(b'mosr'))
     head = base64.b64decode(rows[start]); data = b''.join(map(base64.b64decode, rows[start + 1:]))   # bass - последний трек
@@ -172,8 +172,59 @@ def test_sample_paths_replaced_before_reaper_opens_project(folder):
     assert macrun.remap_samples(out, {WIN: mac}) == out
 
 
-def test_job_without_sample_does_not_start_reaper(tmp_path, monkeypatch):
-    monkeypatch.setattr(macrun, 'ROOT', str(tmp_path))
-    (tmp_path / 'job.json').write_text('{"effects": [], "files": {"C:\\\\a.wav": "shared/files/C/a.wav"}}', encoding='utf-8')
-    (tmp_path / 'p.rpp').write_text(rpp(track('bass', [rs5k('C:\\a.wav')])), encoding='utf-8')
-    assert macrun.prepare(str(tmp_path), str(tmp_path / 'p.rpp')) == [str(tmp_path / 'shared/files/C/a.wav')]
+@pytest.fixture
+def macjob(tmp_path, monkeypatch):
+    """Задание на "маке": всё на месте; launch только записывает, что его позвали."""
+    calls = []
+    monkeypatch.setattr(macrun, 'ROOT', str(tmp_path)); monkeypatch.setattr(macrun, 'idle', lambda: 100.0)
+    monkeypatch.setattr(macrun, 'alive', lambda n: [])
+    monkeypatch.setattr(macrun, 'launch', lambda *a: calls.append(a) or 'OK')
+    sample = tmp_path / 'shared' / 'files' / 'C' / 'a.wav'; ir = tmp_path / 'shared' / 'files' / 'C' / 'ir.wav'
+    effect = tmp_path / 'shared' / 'Effects' / 'sstillwell' / '1175'
+    proj = tmp_path / 'projects' / 'p'; job = tmp_path / 'jobs' / 'j'
+    for f in (sample, ir, effect, proj / 'Media' / 'g.wav'): f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b'x')
+    job.mkdir(parents=True)
+    for x in ('code.lua', 'mac.lua', 'bridge.lua'): (job / x).write_text('', encoding='utf-8')
+    (job / 'job.json').write_text(json.dumps({'effects': ['sstillwell/1175'], 'files': {'C:\\a.wav': 'shared/files/C/a.wav'}}))
+    text = rpp(track('bass', [rs5k('C:\\a.wav'), js('sstillwell/1175'), vst('VST: ReaVerb (Cockos)', b'hd' + str(ir).encode() + b'\0')],
+                     item=('      <SOURCE WAVE', '        FILE "Media/g.wav"', '      >')))
+    (proj / 'job.rpp').write_text(text, encoding='utf-8')
+    return dict(calls=calls, sample=sample, ir=ir, effect=effect, media=proj / 'Media' / 'g.wav', root=tmp_path)
+
+
+def run_job(capsys):
+    macrun.main(['j', 'projects/p/job.rpp'])
+    return capsys.readouterr().out
+
+
+def test_complete_job_starts_reaper(macjob, capsys):
+    assert run_job(capsys).startswith('OK') and macjob['calls']
+
+
+@pytest.mark.parametrize('what', ['sample', 'ir', 'effect', 'media'])
+def test_missing_any_file_refuses_without_starting_reaper(macjob, capsys, what):
+    macjob[what].unlink()
+    out = run_job(capsys)
+    assert out.startswith('ERR') and macjob[what].name in out and not macjob['calls']
+
+
+def test_no_start_after_dialog_or_while_own_instance_alive_or_user_active(macjob, capsys, monkeypatch):
+    monkeypatch.setattr(macrun, 'alive', lambda n: ['123'])
+    assert 'pid 123' in run_job(capsys)
+    monkeypatch.setattr(macrun, 'alive', lambda n: []); monkeypatch.setattr(macrun, 'idle', lambda: 3.0)
+    macrun.main(['j', 'projects/p/job.rpp', '--idle-max', '0'])
+    assert 'не отходил' in capsys.readouterr().out
+    (macjob['root'] / macrun.BLOCKED).write_text('окно', encoding='utf-8')
+    assert 'запрет после окна-диалога' in run_job(capsys) and not macjob['calls']
+
+
+@pytest.mark.parametrize('kind,started,killed', [('dialog', False, True), ('box', True, True), ('dialog', True, False)])
+def test_watchdog_kills_own_process_on_dialog(tmp_path, monkeypatch, kind, started, killed):
+    ini = tmp_path / 'reaper.ini'; macrun.write_ini(str(ini)); monkeypatch.setattr(macrun, 'ROOT', str(tmp_path))
+    fake = tmp_path / 'reaper'   # "REAPER": при started пишет started и ответ чуть позже, иначе просто висит
+    body = f'touch {tmp_path}/started; sleep 1.5; echo OK > {tmp_path}/result.txt' if started else 'exec sleep 30'
+    fake.write_text(f'#!/bin/sh\n{body}\n'); fake.chmod(0o755)
+    monkeypatch.setattr(macrun, 'dialog', lambda pid: kind)
+    t0 = time.time()
+    res = macrun.launch(str(fake), str(ini), str(tmp_path), 'p.rpp', 20)
+    assert ('окно-диалог' in res) == killed and (tmp_path / macrun.BLOCKED).exists() == killed and time.time() - t0 < 5

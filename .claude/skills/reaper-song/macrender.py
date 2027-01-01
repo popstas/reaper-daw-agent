@@ -245,7 +245,7 @@ def main(argv=None):
     t_copy = time.time()
 
     cmd = (f'/usr/bin/python3 {ROOT}/macrun.py {jid} projects/{a.pid}/job-{jid}.rpp --slots {int(os.environ.get("MACRENDER_SLOTS", 3))}'
-           f' --idle {float(os.environ.get("MACRENDER_IDLE", 30))}')
+           f' --idle {float(os.environ.get("MACRENDER_IDLE", 30))} --idle-max {float(os.environ.get("MACRENDER_IDLE_MAX", 600))}')
     if os.environ.get('MACRENDER_STACKS'): cmd = f'MACRUN_STACKS={ROOT}/stacks.txt ' + cmd
     if os.environ.get('MACRENDER_REAPER'): cmd += " --reaper '" + os.environ['MACRENDER_REAPER'].replace("'", "'\\''") + "'"
     r = subprocess.run(['ssh', host, cmd], capture_output=True, text=True, encoding='utf-8', errors='replace')

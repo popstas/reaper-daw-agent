@@ -93,13 +93,31 @@ def remap_samples(text, files):
     return '\n'.join(lines)
 
 
-def missing_files(text, folder):
-    """Файлы, которые REAPER не найдёт при открытии проекта: медиа и пути Windows, оставшиеся в состоянии VST."""
+FILE_IN_STATE = rb'(?:[A-Za-z]:\\|/)[^\x00]*?\.(?:wav|mp3|flac|ogg|aiff?)(?=\x00)'
+
+
+def missing_files(text, folder, effects):
+    """Чего REAPER не найдёт, открыв копию: медиа (FILE), файлы в состоянии VST (сэмплы RS5k, импульсы ReaVerb; путь
+    Windows на маке не найдётся никогда) и JSFX - каждый <JS должен быть среди скопированных из shared/Effects."""
+    text = text.replace('\r', '')
     gone = [f for f in re.findall(r'\n\s*FILE "([^"]+)"', text) if not os.path.isfile(os.path.join(folder, f))]
     for block in re.findall(r'<VST [^\n]*\n(.*?)\n\s*>\s*\n', text, re.S):
         blob = b''.join(base64.b64decode(l.strip()) for l in block.split('\n'))
-        gone += [m.decode('utf-8', 'replace') for m in re.findall(rb'[A-Za-z]:\\[^\x00]*?\.(?:wav|mp3|flac|ogg|aiff?)(?=\x00)', blob, re.I)]
-    return gone
+        for m in re.findall(FILE_IN_STATE, blob, re.I):
+            f = m.decode('utf-8', 'replace')
+            if not os.path.isfile(f): gone.append(f)
+    for quoted, plain in re.findall(r'<JS (?:"([^"]+)"|(\S+))', text):
+        name = quoted or plain
+        if name not in effects or not os.path.isfile(os.path.join(ROOT, 'shared', 'Effects', name)): gone.append('JSFX ' + name)
+    return sorted(set(gone))
+
+
+BLOCKED = 'blocked'   # файл в ~/reaper-render: после диалога не запускаться, пока человек не разобрал и не удалил
+
+
+def alive(slot):
+    """pid моих REAPER с настройками этого слота (прежний запуск не закрылся); чужие процессы не совпадают по пути."""
+    return subprocess.run(['pgrep', '-f', f'cfgfile {ROOT}/slots/{slot}/reaper.ini'], capture_output=True, text=True).stdout.split()
 
 
 def prepare(job_dir, project):
@@ -109,7 +127,9 @@ def prepare(job_dir, project):
     files = {w: os.path.join(ROOT, rel) for w, rel in job['files'].items()}
     text = remap_samples(text, files)
     with open(project, 'wb') as f: f.write(text.encode('utf-8', 'surrogateescape'))
-    return [p for p in files.values() if not os.path.isfile(p)] + missing_files(text, os.path.dirname(project))
+    gone = [p for p in files.values() if not os.path.isfile(p)]
+    gone += ['JSFX ' + n for n in job['effects'] if not os.path.isfile(os.path.join(ROOT, 'shared', 'Effects', n))]
+    return sorted(set(gone + missing_files(text, os.path.dirname(project), set(job['effects']))))
 
 
 def dialog(pid):
@@ -127,19 +147,22 @@ def launch(reaper, ini, job, project, timeout):
     with open(os.path.join(job, 'reaper.log'), 'ab') as log:
         p = subprocess.Popen([reaper, '-cfgfile', ini, '-newinst', '-nosplash', project, os.path.join(job, 'mac.lua')],
                              stdout=log, stderr=log, stdin=subprocess.DEVNULL)
-        t0 = time.time(); check = t0 + 12; asked = 0
+        t0 = time.time(); check = t0 + 1
         seen = None
         while p.poll() is None and not os.path.exists(res) and time.time() - t0 < timeout:
             time.sleep(0.2)
             if seen is None and os.path.exists(os.path.join(job, 'started')): seen = time.time() - t0
-            if time.time() > check:
-                check = time.time() + 4; kind = dialog(p.pid)
-                # пока проект грузится, модален любой вопрос ("Replace missing file"); позже модально и окно рендера
-                asked = asked + 1 if kind == 'box' or (kind and seen is None) else 0
-                if asked > 1:   # окно дважды подряд: ответить некому, не держать его на экране пользователя
-                    p.kill(); p.wait()
-                    return ('ERR\nREAPER показал модальное окно и ждал ответа - экземпляр закрыт. Возможное: в буфере обмена мака лежит '
-                            'лицензионный ключ REAPER ("License Key Detected") - скопировать что-нибудь другое. Ещё: нет плагина или файла')
+            if time.time() < check: continue
+            kind = dialog(p.pid)   # сам замер ~1 с: пока проект грузится, он идёт без пауз
+            if seen is None and os.path.exists(os.path.join(job, 'started')): seen = time.time() - t0
+            # пока проект грузится, модален только вопрос ("Replace missing file"); позже модально и окно рендера
+            if p.poll() is None and (kind == 'box' or (kind and seen is None)):
+                p.kill(); p.wait()   # только свой процесс
+                why = f'REAPER показал окно-диалог на {time.time() - t0:.0f}-й с и был закрыт'
+                with open(os.path.join(ROOT, BLOCKED), 'w') as f: f.write(f'{time.ctime()}: {why}, задание {os.path.basename(job)}\n')
+                return (f'ERR\n{why}. Новые запуски запрещены, пока не разобрано: {ROOT}/{BLOCKED}. Возможное: нет плагина '
+                        'или файла, в буфере обмена мака лицензионный ключ REAPER ("License Key Detected")')
+            check = time.time() + (0 if seen is None else 5)
         done = time.time() - t0
         try:
             p.wait(20 if os.path.exists(res) else 0.1)
@@ -151,30 +174,37 @@ def launch(reaper, ini, job, project, timeout):
     return text + f'\nTIME\tпроект открыт {seen or 0:.0f} с, ответ {done:.0f} с, выход {time.time() - t0:.0f} с'
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('id'); ap.add_argument('project')
     ap.add_argument('--slots', type=int, default=3); ap.add_argument('--timeout', type=float, default=900)
-    ap.add_argument('--idle', type=float, default=30); ap.add_argument('--idle-max', type=float, default=60)
+    ap.add_argument('--idle', type=float, default=30); ap.add_argument('--idle-max', type=float, default=600)
     ap.add_argument('--reaper', default='/Applications/REAPER.app/Contents/MacOS/REAPER')
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
     job = os.path.join(ROOT, 'jobs', a.id)
+    if os.path.exists(os.path.join(ROOT, BLOCKED)):
+        with open(os.path.join(ROOT, BLOCKED)) as f: why = f.read().strip()
+        print(f'ERR\nREAPER не запущен: запрет после окна-диалога ({why}). Разобрать и удалить {ROOT}/{BLOCKED}'); return
+    gone = prepare(job, os.path.join(ROOT, a.project))
+    if gone:   # REAPER спросил бы про каждый такой файл окном на экране пользователя
+        print('ERR\nREAPER не запущен: на маке нет файлов проекта: ' + ', '.join(gone[:5])); return
     t0 = time.time(); n, lock = take_slot(a.slots); waited = time.time() - t0
     slot = os.path.join(ROOT, 'slots', str(n)); ini = os.path.join(slot, 'reaper.ini')
+    if alive(n):
+        print(f'ERR\nREAPER не запущен: в слоте {n} ещё жив мой прежний экземпляр, pid {" ".join(alive(n))}'); return
     os.makedirs(slot, exist_ok=True); write_ini(ini)
     with open(os.path.join(job, 'code.lua'), encoding='utf-8') as f: code = f.read()
     with open(os.path.join(job, 'code.lua'), 'w', encoding='utf-8') as f: f.write(code.replace('@ROOT@', ROOT))
     # окно нового экземпляра выходит вперёд: дать пользователю мака --idle секунд простоя
     t1 = time.time()
-    while idle() < a.idle and time.time() - t1 < a.idle_max: time.sleep(2)
+    while idle() < a.idle:
+        if time.time() - t1 > a.idle_max: print(f'ERR\nREAPER не запущен: пользователь мака не отходил {a.idle:.0f} с за {a.idle_max:.0f} с'); return
+        time.sleep(1)
     if not os.path.exists(os.path.join(slot, 'reaper-install-rev.txt')):   # новый слот: REAPER раскладывает свои Effects
         init = os.path.join(job, 'init'); os.makedirs(init, exist_ok=True)
         for x in ('mac.lua', 'bridge.lua'): shutil.copy(os.path.join(job, x), init)
         with open(os.path.join(init, 'code.lua'), 'w') as f: f.write('out("init")')
         launch(a.reaper, ini, init, '-new', a.timeout)
-    gone = prepare(job, os.path.join(ROOT, a.project))
-    if gone:   # REAPER спросил бы про каждый такой файл окном на экране пользователя
-        print('ERR\nREAPER не запущен: на маке нет файлов проекта: ' + ', '.join(gone[:5])); return
     with open(os.path.join(job, 'job.json'), encoding='utf-8') as f: effects = json.load(f)['effects']
     for name in effects:   # JSFX той же версии, что на nb
         dst = os.path.join(slot, 'Effects', name); os.makedirs(os.path.dirname(dst), exist_ok=True)
