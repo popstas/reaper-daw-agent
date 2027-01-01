@@ -11,6 +11,9 @@
 База - https://raw.githubusercontent.com/popstas/chords-data/master/chords.json, копия в ~/.cache/reaper-song/chords.json на сутки.
 Сетка тактов не нужна: аккорды ищутся по звуку, переходы - как в базе (чужой переход дороже). Запись может быть в другом
 строе - сдвиг (каподастр) подбирается по звуку. Печатает сдвиг, близость (0..1) и ход: время, аккорд, длина.
+Форма - из заголовка песни, разметка автора базы: `-` граница куплета и припева, `..` граница групп, `.` - сокращённый промежуток
+(аккорды через точку делят один промежуток), `(x2)` - повтор группы, `(вступ)` - вступление, `(кап 3)` - каподастр: заголовок в
+пальцах, текст и запись обычно в звучании. Печатается в звучании: «Am F C+G6» - C и G6 вдвоём на месте одного аккорда.
 Сверять с текстом: в базе аккорды часто стоят только над первым куплетом, песню могли сыграть иначе.
 """
 import argparse, json, os, re, subprocess, sys, time
@@ -61,6 +64,28 @@ def sheet(text):
     return rows
 
 
+def form(head):
+    """заголовок -> (каподастр, [(метка, [([[аккорд, ...], ...], повторы), ...]), ...]); промежуток - список аккордов, обычно один"""
+    m = re.search(r'\((?:или )?кап(?:од)?\s*(\d+)\)', head, re.I); capo = int(m[1]) if m else 0
+    parts = []
+    for sec in re.split(r'\s+-\s+', re.sub(r'\(кап(?:од)?\s*\d+\)', ' ', head, flags=re.I)):
+        label = ', '.join(re.findall(r'\(([А-Яа-яё\d ]*[А-Яа-яё][^()]*)\)', sec) + re.findall(r'(?<!\()\bвступ\b', sec))
+        groups = []
+        for g in re.split(r'\.\.+', sec):
+            rep = re.search(r'\([xх]\s*(\d)\)', g); slots = []; join = False
+            for w in re.sub(r'\([^)]*\)', ' ', g).replace('.', ' . ').split():
+                c = chord(w)
+                if w == '.':
+                    join = bool(slots)
+                elif c:
+                    slots[-1].append(c) if join else slots.append([c]); join = False
+            if slots:
+                groups.append((slots, int(rep[1]) if rep else 1))
+        if groups:
+            parts.append((label, groups))
+    return capo, parts
+
+
 def name(c, shift=0):
     return NAMES[(c[0] + shift) % 12] + c[1]
 
@@ -79,6 +104,16 @@ def main():
             sys.exit('в базе несколько, уточнить: ' + ' | '.join(h['title'] for h in hits[:8]))
         print(hits[0]['title'])
     rows = [[chord(w) for w in a.chords.split()]] if a.chords else sheet(hits[0]['text'])
+    if not a.chords:
+        capo, parts = form(hits[0]['details'].get('chords') or '')
+        flat = [[c for slot in g for c in slot] for _, gs in parts for g, _ in gs]
+        have = {c[0] for r in rows for c in r}
+        hit = lambda s: sum((c[0] + s) % 12 in have for r in flat for c in r)
+        s = capo if not have or hit(capo) >= hit(0) else 0      # текст бывает и в пальцах, без каподастра
+        print(f'форма (каподастр {capo}):' if capo else 'форма:')
+        for i, (label, gs) in enumerate(parts):
+            print(f'  {label or i + 1}: ' + ' | '.join(' '.join('+'.join(name(c, s) for c in slot) for slot in g) + (f' x{n}' if n > 1 else '') for g, n in gs))
+        rows += [[((c[0] + s) % 12, c[1]) for c in r] for r in flat]
     if not a.wav:
         print(hits[0]['text'] if hits else rows); return
     if not rows:

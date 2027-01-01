@@ -29,3 +29,10 @@ def test_fit_finds_changes(tmp_path):
     got = [l.split('\t') for l in open(a.tsv).read().splitlines()]
     assert [c for _, c in got] == ['Am', 'F', 'C', 'G'] * 3
     assert np.allclose([float(x) for x, _ in got], np.arange(12) * 1.5, atol=.15)
+
+
+def test_form_marks():
+    capo, parts = cs.form('(кап 2) (вступ) Em A - C C G D . C (x2) .. Em A D G - Hm')
+    show = lambda gs: [(' '.join('+'.join(map(cs.name, s)) for s in g), n) for g, n in gs]
+    assert capo == 2 and [p[0] for p in parts] == ['вступ', '', '']
+    assert [show(p[1]) for p in parts] == [[('Em A', 1)], [('C C G D+C', 2), ('Em A D G', 1)], [('Bm', 1)]]

@@ -1,0 +1,36 @@
+import os, sys
+import numpy as np
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+pytest.importorskip('librosa')
+import hitcheck as hc
+
+SR = 22050
+
+
+def clicks(times, dur, weak=()):
+    y = np.random.default_rng(0).normal(0, 1e-4, int(dur * SR)); n = np.arange(int(.12 * SR))
+    for ts, g in ((times, 1.0), (weak, .02)):
+        for t in ts:
+            i = int(t * SR); y[i:i + len(n)] += g * np.sin(2 * np.pi * 220 * n / SR) * np.exp(-n / SR * 40)
+    return y
+
+
+def test_even_then_grouped():
+    even = np.arange(0, 16, .27) + .5; bar = np.cumsum([0, .41, .41, .41, .41, .55] * 7)
+    bar = np.concatenate([17 + 2.19 * k + np.array([0, .41, .82, 1.23, 1.64]) for k in range(7)])
+    x, _ = hc.strokes(clicks(np.r_[even, bar], 34), SR)
+    assert abs(hc.pattern(x, 0, 8) - .27) < .02 and abs(hc.pattern(x, 18, 26) - .41) < .02
+
+
+def test_grouped_strokes_miss_even_grid():
+    hat = np.arange(1, 30, .27)
+    same, _ = hc.misses(1 + .27 * np.array([0, 2, 3, 5, 8, 10, 11, 13]), hat)
+    other, near = hc.misses(1 + np.arange(20) * .405, hat)
+    assert same == [] and len(other) == len(near) / 2
+
+
+def test_silence_of_drums_is_not_a_grid():
+    hat = np.r_[np.arange(1, 5, .27), np.arange(20, 25, .27)]
+    bad, near = hc.misses(np.array([10., 12.1, 13.3]), hat)
+    assert bad == [] and len(near) == 0
