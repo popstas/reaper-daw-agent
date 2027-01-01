@@ -229,7 +229,7 @@ def main():
     ap.add_argument('--win', type=float, default=0.25); ap.add_argument('--ctx', type=float, default=4)
     ap.add_argument('--at', nargs='*', help='профиль участков файла «с-по» в секундах: 12-16 205-212')
     ap.add_argument('--preview', metavar='DIR', help='A/B спорных резов моделью микса: куски wav в DIR')
-    ap.add_argument('--name', default='trim', help='латинская приставка имён превью (для C:\\rec\\2026)')
+    ap.add_argument('--name', default='trim', help='латинская приставка имён превью (для C:\\rec\\2027)')
     a = ap.parse_args()
     path = freezelib.find_rpp(a.folder, a.rpp)
     _, tracks = parse_rpp(freezelib.read_rpp(path))

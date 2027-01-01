@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$LOCAL" ] || { echo "нужна локальная папка проекта" >&2; exit 1; }
-NB='C:\rec\2026\reaper-song\'
+NB='C:\rec\2027\reaper-song\'
 t0=$(date +%s)
 
 todo=() names=() cached=()

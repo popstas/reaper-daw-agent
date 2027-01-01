@@ -8,7 +8,7 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 . "$DIR/env.sh"
 LOCAL=$1; shift; proj=''
 [ "${1:-}" = "--proj" ] && { proj=$2; shift 2; }
-NB='C:\rec\2026\reaper-song\'
+NB='C:\rec\2027\reaper-song\'
 q() { printf '[==[%s]==]' "$1"; }
 chk=$(mktemp); got=$(mktemp --suffix=.rpp); trap 'rm -f "$chk" "$got"' EXIT
 {

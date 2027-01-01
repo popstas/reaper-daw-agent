@@ -4,7 +4,7 @@
 # Правки те же, что у render.sh: --solo, --mute, --bypass, --addfx, --copyfx, --set, --vol, --itemvol, а также --nomaster.
 #   --stems      мастер + стемы незаглушенных треков за один проход (правки применяются и к ним)
 #   --calib DIR  с --stems: поправка модели (calib.py) в DIR/calib.json
-#   --keep       положить mp3 на nb в C:\rec\2026\<имя>, где пользователь сравнивает рендеры
+#   --keep       положить mp3 на nb в C:\rec\2027\<имя>, где пользователь сравнивает рендеры
 #   --rpp ФАЙЛ   какой .rpp из папки (по умолчанию самый свежий)
 # Окружение: REAPER_MAC_HOST (.env), MACRENDER_REAPER (путь к бинарнику на маке), MACRENDER_SLOTS (2),
 # MACRENDER_IDLE (30, ждать простоя пользователя мака, с). --final и рендер вкладки - только render.sh на nb.

@@ -6,7 +6,7 @@
 |---|---|
 | `scripts/audio_mode.lua` + `audio_asio.lua`, `audio_wasapi.lua` | в `%APPDATA%\REAPER\Scripts\`: кнопки ASIO / WASAPI на главной панели, подсвечена текущая (и текущая скорость на 120/180/240); при старте (`__startup.lua`) WASAPI → ASIO. API смены аудиосистемы нет, `Audio_Init` reaper.ini не перечитывает - скрипт выбирает пункт в Preferences > Device (40099, комбобокс 1000) и жмёт OK. `BR_Win32_SendMessage(hwnd, msg, wParam, lParam)` - третий аргумент wParam |
 
-Запись WAV 32 bit FP, рендер MP3 в `C:\rec\2026` (`$project.mp3`), 48 кГц принудительно, `TIMELOCKMODE 0` (темп не растягивает дубли), `PLAYRATE 1 1` (смена скорости без смены тона). Кнопки 120/180/240 на панели - скорость воспроизведения 1×/1.5×/2× (`Scripts\playrate_*.lua`), темп проекта не трогают; текущая подсвечена (`audio_mode.lua`). Смена скорости делает проект `dirty`. Справа кнопки ASIO / WASAPI.
+Запись WAV 32 bit FP, рендер MP3 в `C:\rec\2027` (`$project.mp3`), 48 кГц принудительно, `TIMELOCKMODE 0` (темп не растягивает дубли), `PLAYRATE 1 1` (смена скорости без смены тона). Кнопки 120/180/240 на панели - скорость воспроизведения 1×/1.5×/2× (`Scripts\playrate_*.lua`), темп проекта не трогают; текущая подсвечена (`audio_mode.lua`). Смена скорости делает проект `dirty`. Справа кнопки ASIO / WASAPI.
 
 **guitar** (фейдер −3 dB, вход моно 3):
 1. `popstas/guitar_noise_gate.jsfx` - режекторы писка наводки 801.8 Гц ×10 (на 6 гармониках писк 5.6-8 кГц проходит, 12 - максимум JSFX); гейт −50/−54 dB, hold 150, release 250, range −90; HF band gate On (кроссовер 1 кГц) в режиме Expander −42 dB 1:3, release 60 мс; Top band 6 кГц, экспандер −57 dB

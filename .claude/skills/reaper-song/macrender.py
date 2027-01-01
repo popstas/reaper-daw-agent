@@ -273,7 +273,7 @@ def main(argv=None):
         if not os.environ.get('MACRENDER_KEEPJOB'):
             subprocess.run(['ssh', host, f'rm -rf {ROOT}/jobs/{jid}; rm -f {ROOT}/projects/{a.pid}/job-{jid}.rpp {ROOT}/projects/{a.pid}/job-{jid}.rpp-bak'])
     if a.keep:
-        nb = f"C:/rec/2026/{os.path.basename(files[0])}"
+        nb = f"C:/rec/2027/{os.path.basename(files[0])}"
         subprocess.run(['scp', '-q', files[0], f"{os.environ['REAPER_NB_HOST']}:{nb}"], check=True)
         print(f'на nb: {nb}')
     print(f'время: {time.time() - t0:.0f} с (nb {t_nb - t0:.0f}, копирование {t_copy - t_nb:.0f}, мак {t_run - t_copy:.0f}, '
