@@ -1,5 +1,5 @@
 """macrender: заморозка для мака, отказ на том, чего на маке нет, Lua задания, общий разбор правок, настройки REAPER."""
-import argparse, base64, os, shutil, subprocess
+import argparse, base64, os, shutil, struct, subprocess
 
 import pytest
 
@@ -131,7 +131,7 @@ def test_job_lua_compiles(tmp_path, folder, stems):
     text = rpp(GUITAR, track('piano', PIANO), BASS)
     freeze(folder, text, ['piano'])
     a = argparse.Namespace(name='t', nomaster=True, stems=stems, edits_lua=str(tmp_path / 'e.lua'), pid='abc')
-    code = macrender.lua_job(a, need(text, folder), 'j1', {WIN: os.path.join(macrender.CACHE, 'files', 'C/bass_28.wav')})
+    code = macrender.lua_job(a, need(text, folder), 'j1')
     (tmp_path / 'code.lua').write_text(code, encoding='utf-8')
     subprocess.run(['luac', '-p', str(tmp_path / 'code.lua')], check=True)
 
@@ -146,3 +146,34 @@ def test_reaper_never_starts_without_audio_settings(tmp_path):
     macrun.write_ini(ini)
     text = (tmp_path / 'reaper.ini').read_text(encoding='utf-8')
     assert macrun.audio_missing(ini) == [] and 'wnd_x=5' in text and '[nag]\nnag=1' in text and 'coreaudiobs=\n' not in text and 'gone.rpp' not in text
+
+
+def rs5k(path):
+    """Блок ReaSamplOmatic5000, как в настоящем .rpp: заголовок с размером состояния, состояние, хвост с именем."""
+    state = path.encode() + b'\0' + bytes(range(200))
+    head = b'mosr' + bytes(28) + struct.pack('<III', len(state), 1, 0x100000)
+    rows = [base64.b64encode(b[i:i + 96]).decode() for b in (head, state, b'\0name\0') for i in range(0, len(b), 96)]
+    return ['      BYPASS 0 0 0', '      <VST "VSTi: ReaSamplOmatic5000 (Cockos)" r.dll 0 "" 1<2> ""',
+            *['        ' + r for r in rows], '      >', '      WAK 0 0']
+
+
+def test_sample_paths_replaced_before_reaper_opens_project(folder):
+    text = rpp(GUITAR, track('bass', [rs5k(WIN)])).replace('\n', '\r\n')
+    mac = '/Users/u/reaper-render/shared/files/C/bass_28.wav'
+    assert macrun.missing_files(text, str(folder)) == ['Media\\g.wav', WIN]   # до подмены REAPER спросил бы окном
+    out = macrun.remap_samples(text, {WIN: mac})
+    assert macrender.fx_paths(freezelib.track_fx(freezelib.split_tracks(out)[1]['text'])[0]['text']) == []
+    assert macrun.missing_files(out.replace('Media\\g.wav', 'Media/g.wav'), str(folder)) == []
+    rows = [l.strip() for l in out.split('\r\n') if l.startswith('        ') and 'FILE' not in l and 'SOURCE' not in l]
+    start = next(i for i, r in enumerate(rows) if base64.b64decode(r).startswith(b'mosr'))
+    head = base64.b64decode(rows[start]); data = b''.join(map(base64.b64decode, rows[start + 1:]))   # bass - последний трек
+    size = struct.unpack_from('<I', head, len(head) - 12)[0]
+    assert data[:size] == mac.encode() + b'\0' + bytes(range(200)) and data[size:] == b'\0name\0'
+    assert macrun.remap_samples(out, {WIN: mac}) == out
+
+
+def test_job_without_sample_does_not_start_reaper(tmp_path, monkeypatch):
+    monkeypatch.setattr(macrun, 'ROOT', str(tmp_path))
+    (tmp_path / 'job.json').write_text('{"effects": [], "files": {"C:\\\\a.wav": "shared/files/C/a.wav"}}', encoding='utf-8')
+    (tmp_path / 'p.rpp').write_text(rpp(track('bass', [rs5k('C:\\a.wav')])), encoding='utf-8')
+    assert macrun.prepare(str(tmp_path), str(tmp_path / 'p.rpp')) == [str(tmp_path / 'shared/files/C/a.wav')]

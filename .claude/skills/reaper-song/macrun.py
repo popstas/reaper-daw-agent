@@ -2,7 +2,7 @@
 """Выполнить задание в отдельном экземпляре REAPER на маке. На мак копирует macrender.py, лежит в ~/reaper-render.
   macrun.py <id задания> <проект.rpp от ~/reaper-render> [--slots N] [--timeout S] [--idle S] [--idle-max S] [--reaper PATH]
 У каждого слота свой каталог настроек (-cfgfile): настройки и сессия пользователя не трогаются. Печатает ответ задания."""
-import argparse, fcntl, json, os, re, shutil, subprocess, sys, time
+import argparse, base64, fcntl, json, os, re, shutil, struct, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # без устройства и буфера (coreaudiobs) REAPER на каждом запуске показывает диалог "You have not yet selected an audio
@@ -66,9 +66,58 @@ def idle():
     return int(m[1]) / 1e9 if m else 1e9
 
 
+def remap_samples(text, files):
+    """Пути сэмплов ReaSamplOmatic5000 в .rpp - на маковские, до открытия: REAPER ищет их при загрузке и на каждый
+    ненайденный показывает окно "Replace missing file". Состояние: заголовок (в нём размер), блок с путями, хвост."""
+    lines = text.split('\n')
+    i = 0
+    while i < len(lines):
+        head_line = lines[i].strip()
+        if head_line.startswith('<VST ') and 'ReaSamplOmatic' in head_line:
+            j = i + 1
+            while lines[j].strip() != '>': j += 1
+            b64 = [l.strip() for l in lines[i + 1:j]]
+            k = next(n for n, l in enumerate(b64) if len(l) < 128 or l.endswith('=')) + 1
+            head = bytearray(b''.join(map(base64.b64decode, b64[:k])))
+            data = b''.join(map(base64.b64decode, b64[k:]))
+            size = struct.unpack_from('<I', head, len(head) - 12)[0]
+            state, tail = data[:size], data[size:]
+            for old, new in files.items(): state = state.replace(old.encode() + b'\0', new.encode() + b'\0')
+            if state != data[:size]:
+                struct.pack_into('<I', head, len(head) - 12, len(state))
+                ind = lines[i + 1][:len(lines[i + 1]) - len(lines[i + 1].lstrip())]
+                eol = '\r' if lines[i + 1].endswith('\r') else ''
+                enc = lambda b: [ind + base64.b64encode(b[n:n + 96]).decode() + eol for n in range(0, len(b), 96)]
+                lines[i + 1:j] = enc(bytes(head)) + enc(state) + enc(tail)
+        i += 1
+    return '\n'.join(lines)
+
+
+def missing_files(text, folder):
+    """Файлы, которые REAPER не найдёт при открытии проекта: медиа и пути Windows, оставшиеся в состоянии VST."""
+    gone = [f for f in re.findall(r'\n\s*FILE "([^"]+)"', text) if not os.path.isfile(os.path.join(folder, f))]
+    for block in re.findall(r'<VST [^\n]*\n(.*?)\n\s*>\s*\n', text, re.S):
+        blob = b''.join(base64.b64decode(l.strip()) for l in block.split('\n'))
+        gone += [m.decode('utf-8', 'replace') for m in re.findall(rb'[A-Za-z]:\\[^\x00]*?\.(?:wav|mp3|flac|ogg|aiff?)(?=\x00)', blob, re.I)]
+    return gone
+
+
+def prepare(job_dir, project):
+    """Подменить сэмплы в копии проекта; вернуть, чего не хватает (тогда REAPER не запускать)."""
+    with open(os.path.join(job_dir, 'job.json'), encoding='utf-8') as f: job = json.load(f)
+    with open(project, 'rb') as f: text = f.read().decode('utf-8', 'surrogateescape')
+    files = {w: os.path.join(ROOT, rel) for w, rel in job['files'].items()}
+    text = remap_samples(text, files)
+    with open(project, 'wb') as f: f.write(text.encode('utf-8', 'surrogateescape'))
+    return [p for p in files.values() if not os.path.isfile(p)] + missing_files(text, os.path.dirname(project))
+
+
 def dialog(pid):
-    """Висит ли процесс на модальном окне MessageBox (нет плагина или файла, вопрос о восстановлении)."""
-    return 'MessageBox(HWND' in subprocess.run(['sample', str(pid), '1'], capture_output=True, text=True).stdout
+    """Висит ли процесс на модальном окне: 'box' - MessageBox, 'dialog' - любой модальный диалог, '' - нет."""
+    out = subprocess.run(['sample', str(pid), '1'], capture_output=True, text=True).stdout
+    if os.environ.get('MACRUN_STACKS'):   # только стеки вызовов, без содержимого памяти
+        with open(os.environ['MACRUN_STACKS'], 'a') as f: f.write(f'==== {time.time():.0f}\n' + out.split('Total number in stack')[0][:6000])
+    return 'box' if 'MessageBox(HWND' in out else 'dialog' if 'runModalForWindow' in out else ''
 
 
 def launch(reaper, ini, job, project, timeout):
@@ -78,22 +127,28 @@ def launch(reaper, ini, job, project, timeout):
     with open(os.path.join(job, 'reaper.log'), 'ab') as log:
         p = subprocess.Popen([reaper, '-cfgfile', ini, '-newinst', '-nosplash', project, os.path.join(job, 'mac.lua')],
                              stdout=log, stderr=log, stdin=subprocess.DEVNULL)
-        t0 = time.time(); check = t0 + 15; asked = 0
+        t0 = time.time(); check = t0 + 12; asked = 0
+        seen = None
         while p.poll() is None and not os.path.exists(res) and time.time() - t0 < timeout:
             time.sleep(0.2)
+            if seen is None and os.path.exists(os.path.join(job, 'started')): seen = time.time() - t0
             if time.time() > check:
-                check = time.time() + 5; asked = asked + 1 if dialog(p.pid) else 0
+                check = time.time() + 4; kind = dialog(p.pid)
+                # пока проект грузится, модален любой вопрос ("Replace missing file"); позже модально и окно рендера
+                asked = asked + 1 if kind == 'box' or (kind and seen is None) else 0
                 if asked > 1:   # окно дважды подряд: ответить некому, не держать его на экране пользователя
                     p.kill(); p.wait()
-                    return ('ERR\nREAPER показал модальное окно и ждал ответа - экземпляр закрыт. Частое: в буфере обмена мака лежит '
+                    return ('ERR\nREAPER показал модальное окно и ждал ответа - экземпляр закрыт. Возможное: в буфере обмена мака лежит '
                             'лицензионный ключ REAPER ("License Key Detected") - скопировать что-нибудь другое. Ещё: нет плагина или файла')
+        done = time.time() - t0
         try:
             p.wait(20 if os.path.exists(res) else 0.1)
         except subprocess.TimeoutExpired:
             p.kill(); p.wait()   # только свой процесс: диалог или зависание
     if not os.path.exists(res):
         return f'ERR\nREAPER не ответил за {timeout:.0f} с (диалог или падение), код {p.returncode}'
-    with open(res, encoding='utf-8', errors='replace') as f: return f.read()
+    with open(res, encoding='utf-8', errors='replace') as f: text = f.read()
+    return text + f'\nTIME\tпроект открыт {seen or 0:.0f} с, ответ {done:.0f} с, выход {time.time() - t0:.0f} с'
 
 
 def main():
@@ -117,6 +172,9 @@ def main():
         for x in ('mac.lua', 'bridge.lua'): shutil.copy(os.path.join(job, x), init)
         with open(os.path.join(init, 'code.lua'), 'w') as f: f.write('out("init")')
         launch(a.reaper, ini, init, '-new', a.timeout)
+    gone = prepare(job, os.path.join(ROOT, a.project))
+    if gone:   # REAPER спросил бы про каждый такой файл окном на экране пользователя
+        print('ERR\nREAPER не запущен: на маке нет файлов проекта: ' + ', '.join(gone[:5])); return
     with open(os.path.join(job, 'job.json'), encoding='utf-8') as f: effects = json.load(f)['effects']
     for name in effects:   # JSFX той же версии, что на nb
         dst = os.path.join(slot, 'Effects', name); os.makedirs(os.path.dirname(dst), exist_ok=True)

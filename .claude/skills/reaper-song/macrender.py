@@ -177,15 +177,12 @@ def nb_jsfx(names):
 
 # ---- задание ----
 
-def lua_job(a, need, jid, samples):
+def lua_job(a, need, jid):
     out = f'@ROOT@/jobs/{jid}/out/'
-    lines = [f'local P = {{out = {q(out)}, freeze = {{}}, files = {{}}, sounding = {{}}}}']
+    lines = [f'local P = {{out = {q(out)}, freeze = {{}}, sounding = {{}}}}']
     lines += [f'P.sounding[{i}] = true' for i in need['sounding']]
     lines += [f'table.insert(P.freeze, {{index = {i}, point = {p}, wav = {q(f"@ROOT@/projects/{a.pid}/freeze-mac/{k[:16]}.wav")}}})'
               for i, p, k, _ in need['freeze']]
-    # пробел после [ обязателен: P.files[[==[ Lua читает как начало длинной строки
-    lines += [f'P.files[ {q(w)} ] = {q("@ROOT@/shared/files/" + os.path.relpath(l, os.path.join(CACHE, "files")))}'
-              for w, l in samples.items()]
     lists = 'solo = {}, mute = {}, bypass = {}, addfx = {}, copyfx = {}, set = {}, vol = {}, itemvol = {}'
     nm = 'true' if a.nomaster else 'false'
     if a.stems:
@@ -235,8 +232,9 @@ def main(argv=None):
         for path in samples.values(): link(path, os.path.join(stage, 'shared', 'files', os.path.relpath(path, os.path.join(CACHE, 'files'))))
         link(os.path.join(DIR, 'macrun.py'), os.path.join(stage, 'macrun.py'))
         for x in ('mac.lua', 'bridge.lua'): link(os.path.join(DIR, 'bridge', x), os.path.join(job, x))
-        with open(os.path.join(job, 'job.json'), 'w', encoding='utf-8') as f: json.dump({'effects': sorted(jsfx)}, f)
-        with open(os.path.join(job, 'code.lua'), 'w', encoding='utf-8') as f: f.write(lua_job(a, need, jid, samples))
+        files = {w: 'shared/files/' + os.path.relpath(l, os.path.join(CACHE, 'files')) for w, l in samples.items()}
+        with open(os.path.join(job, 'job.json'), 'w', encoding='utf-8') as f: json.dump({'effects': sorted(jsfx), 'files': files}, f)
+        with open(os.path.join(job, 'code.lua'), 'w', encoding='utf-8') as f: f.write(lua_job(a, need, jid))
         os.makedirs(proj, exist_ok=True)
         copy = strip_missing(raw.decode('utf-8', 'surrogateescape'))
         copy = re.sub(r'(\n\s*FILE ")([^"]+)', lambda m: m[1] + m[2].replace('\\', '/'), copy)   # мак не обязан понимать \
@@ -248,6 +246,7 @@ def main(argv=None):
 
     cmd = (f'/usr/bin/python3 {ROOT}/macrun.py {jid} projects/{a.pid}/job-{jid}.rpp --slots {int(os.environ.get("MACRENDER_SLOTS", 3))}'
            f' --idle {float(os.environ.get("MACRENDER_IDLE", 30))}')
+    if os.environ.get('MACRENDER_STACKS'): cmd = f'MACRUN_STACKS={ROOT}/stacks.txt ' + cmd
     if os.environ.get('MACRENDER_REAPER'): cmd += " --reaper '" + os.environ['MACRENDER_REAPER'].replace("'", "'\\''") + "'"
     r = subprocess.run(['ssh', host, cmd], capture_output=True, text=True, encoding='utf-8', errors='replace')
     t_run = time.time()

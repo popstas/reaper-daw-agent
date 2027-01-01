@@ -1,6 +1,7 @@
 -- Запуск задания macrender.sh в отдельном экземпляре REAPER на маке: REAPER ... проект.rpp mac.lua.
 -- Выполняет code.lua из той же папки теми же помощниками, что мост (bridge.lua), ответ - в result.txt, потом выходит.
 local dir = debug.getinfo(1, "S").source:match("^@(.*/)")
+io.open(dir .. "started", "w"):close() -- проект открыт: до этого момента - запуск REAPER
 BRIDGE_LIB = true
 local run = dofile(dir .. "bridge.lua")
 local f = assert(io.open(dir .. "code.lua", "rb")); local code = f:read("a"); f:close()

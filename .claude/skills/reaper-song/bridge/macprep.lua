@@ -1,5 +1,5 @@
 -- Подготовка одноразовой копии проекта на маке: подключается macrender.py после temp.lua и перед render.lua / stems.lua.
--- P = {out, freeze = {{index, point, wav}}, files = {[путь на nb] = путь на маке}, sounding = {[index] = true}}
+-- P = {out, freeze = {{index, point, wav}}, sounding = {[index] = true}}
 local len = reaper.GetProjectLength(0)
 
 -- плагины, которых нет на маке: FX до точки заморозки и айтемы трека заменить стемом с nb
@@ -22,7 +22,7 @@ end
 -- стемы берут правки отсюда: stems.lua (режим before) сам их не ставит, render.lua ставит сам
 if A.mode == "before" then temp_apply(A) end
 
--- сэмплы ReaSamplOmatic5000 лежат по путям nb; потом - всё, чего REAPER не нашёл (в CLI он об этом молчит)
+-- всё, чего REAPER не нашёл (в CLI он об этом молчит); пути сэмплов macrun.py подменил ещё до открытия
 for i = -1, reaper.CountTracks(0) - 1 do
   local tr = i < 0 and reaper.GetMasterTrack(0) or reaper.GetTrack(0, i)
   local _, tn = reaper.GetTrackName(tr)
@@ -33,14 +33,7 @@ for i = -1, reaper.CountTracks(0) - 1 do
         local _, ident = reaper.TrackFX_GetNamedConfigParm(tr, f, "fx_ident")
         if (ident or "") == "" then error("нет на маке: " .. tn .. " / " .. name) end
         local ok, file = reaper.TrackFX_GetNamedConfigParm(tr, f, "FILE0")
-        if ok and file ~= "" then
-          local m = P.files[file] or file
-          if not reaper.file_exists(m) then error("нет сэмпла на маке: " .. tn .. " / " .. file) end
-          if m ~= file then
-            reaper.TrackFX_SetNamedConfigParm(tr, f, "FILE0", m)
-            reaper.TrackFX_SetNamedConfigParm(tr, f, "DONE", "")
-          end
-        end
+        if ok and file ~= "" and not reaper.file_exists(file) then error("нет сэмпла на маке: " .. tn .. " / " .. file) end
       end
     end
   end
