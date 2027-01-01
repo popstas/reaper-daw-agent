@@ -6,10 +6,10 @@ set -euo pipefail
 DIR=$(dirname "$0")
 . "$DIR/env.sh"
 Q=${1:-}; DEST=${2:-${TMPDIR:-/tmp}/reaper-song}
-tmp=$(mktemp -d)
+tmp=$(mktemp -d); PS=reaper-song-find-${tmp##*.}.ps1   # своё имя на запуск: параллельные сессии затирали друг другу запрос
 { printf '\xef\xbb\xbf'; R=${REAPER_NB_PROJECTS//\\/\\\\}; sed -e "s/__Q__/${Q//\//\\/}/" -e "s/__ROOT__/${R//\//\\/}/g" "$DIR/find-latest.ps1"; } > "$tmp/f.ps1"
-scp -q "$tmp/f.ps1" "$HOST:reaper-song-find.ps1"
-OUT=$(ssh "$HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File reaper-song-find.ps1 & del reaper-song-find.ps1" | tr -d '\r')
+scp -q "$tmp/f.ps1" "$HOST:$PS"
+OUT=$(ssh "$HOST" "powershell -NoProfile -ExecutionPolicy Bypass -File $PS & del $PS" | tr -d '\r')
 echo "$OUT" | grep -v '^RPP=' >&2
 RPP=$(echo "$OUT" | grep '^RPP=' | head -1 | cut -d= -f2-)
 [ -n "$RPP" ] || { echo "проект не найден" >&2; exit 1; }
