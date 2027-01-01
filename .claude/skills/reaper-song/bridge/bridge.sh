@@ -5,6 +5,8 @@
 set -euo pipefail
 . "$(dirname "$0")/../env.sh"; RD='AppData/Roaming/REAPER/bridge'; T=60
 [ "${1:-}" = "-t" ] && { T=$2; shift 2; }
+# песни ведут несколько сессий: пока REAPER держит другая, мост не трогать
+python3 "$(dirname "$0")/../reaperq.py" check nb || exit 3
 SSHO=(-o ControlMaster=auto -o "ControlPath=/tmp/.rb-ssh-%r@%h" -o ControlPersist=120)
 tmp=$(mktemp); trap 'rm -f "$tmp" "$tmp.res"' EXIT
 if [ $# -gt 0 ]; then cat "$1" > "$tmp"; else cat > "$tmp"; fi
