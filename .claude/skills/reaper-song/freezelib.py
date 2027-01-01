@@ -86,9 +86,13 @@ def kind_of(fx):
     return 'trigger'
 
 
+# Плагины, которые на маке звучат так же, как на nb. 4Front Piano стоит, но громче nb на ~5 dB; MT-PowerDrumKit молчит до активации.
+MAC_HAS = ()
+
+
 def mac_missing(fx):
-    """FX, которого нет на mac: любой плагин не из поставки REAPER. JSFX macrender.sh копирует с nb сам."""
-    return fx['kind'] != 'JS' and '(Cockos)' not in fx['name']
+    """FX, которого нет на mac: плагин не из поставки REAPER и не из MAC_HAS. JSFX macrender.sh копирует с nb сам."""
+    return fx['kind'] != 'JS' and '(Cockos)' not in fx['name'] and not any(n in fx['name'] for n in MAC_HAS)
 
 
 def freeze_point(fxs, mac=False):

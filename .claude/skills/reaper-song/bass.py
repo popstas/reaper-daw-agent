@@ -93,7 +93,7 @@ def main():
     a = ap.parse_args()
     y, sr = librosa.load(a.wav, sr=22050, mono=True)
     t, _, _ = chord_starts(y, sr, a.chord, a.second, a.first, a.beats, a.grid)
-    s = smooth(t); s = np.r_[s, s[-1] + np.median(np.diff(s))]
+    s = t if a.grid else smooth(t); s = np.r_[s, s[-1] + np.median(np.diff(s))]
     slots = read_song(a.song, parse_chord)
     if len(slots) > len(s) - 1:
         sys.exit(f'в партии {len(slots)} аккордов, в записи {len(s) - 1}')

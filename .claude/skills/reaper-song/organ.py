@@ -81,7 +81,7 @@ def grid(wav, chord, second, first, beats=None, file=None):
     from piano import chord_starts, smooth
     y, sr = librosa.load(wav, sr=22050, mono=True)
     t, _, _ = chord_starts(y, sr, chord, second, first, beats, file)
-    s = smooth(t)
+    s = t if file else smooth(t)
     return np.r_[s, s[-1] + np.median(np.diff(s))]
 
 

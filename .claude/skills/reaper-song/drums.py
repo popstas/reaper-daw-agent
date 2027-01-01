@@ -49,7 +49,7 @@ def main():
     if not (a.chord or a.grid):
         sys.exit('нужен --chord или --grid')
     t, _, _ = chord_starts(y, sr, a.chord, a.second, a.first, a.beats, grid=a.grid)
-    s = smooth(t)
+    s = t if a.grid else smooth(t)    # своя сетка - как есть
     s = np.r_[s, s[-1] + np.median(np.diff(s))]
     slots = []
     for line in open(a.song, encoding='utf-8'):

@@ -34,3 +34,12 @@ def test_silence_of_drums_is_not_a_grid():
     hat = np.r_[np.arange(1, 5, .27), np.arange(20, 25, .27)]
     bad, near = hc.misses(np.array([10., 12.1, 13.3]), hat)
     assert bad == [] and len(near) == 0
+
+
+def test_fitgrid_pulls_bars_to_strokes():
+    import fitgrid
+    true = np.arange(20) * 2.0 + 1 + .05 * np.sin(np.arange(20))
+    x = np.concatenate([a + (z - a) * np.array([0, 2, 3, 5, 6]) / 8 for a, z in zip(true, true[1:])]) + fitgrid.LAG
+    b0 = true.copy(); b0[7:10] += .09; b0[14] -= .08
+    b = fitgrid.fit(b0, x)
+    assert np.abs(b[1:-1] - true[1:-1]).max() < .03
