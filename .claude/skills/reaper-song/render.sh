@@ -29,17 +29,11 @@
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 . "$DIR/env.sh"
-solo=() mute=() bypass=() addfx=() copyfx=() set=() vol=() itemvol=(); proj=''; nomaster=false; keep=false; final=false; stems=false; calib=''
+. "$DIR/rargs.sh"
+proj=''; nomaster=false; keep=false; final=false; stems=false; calib=''
 while [ $# -gt 0 ]; do
   case $1 in
-    --solo) solo+=("$2"); shift 2;;
-    --mute) mute+=("$2"); shift 2;;
-    --bypass) bypass+=("$2"); shift 2;;
-    --addfx) addfx+=("$2"); shift 2;;
-    --copyfx) copyfx+=("$2"); shift 2;;
-    --set) set+=("$2"); shift 2;;
-    --vol) vol+=("$2"); shift 2;;
-    --itemvol) itemvol+=("$2"); shift 2;;
+    --solo|--mute|--bypass|--addfx|--copyfx|--set|--vol|--itemvol) redit "$1" "$2"; shift 2;;
     --proj) proj=$2; shift 2;;
     --nomaster) nomaster=true; shift;;
     --keep) keep=true; shift;;
@@ -54,7 +48,6 @@ if $final; then NAME=final; LOCAL=${1:-${TMPDIR:-/tmp}/reaper-song/render}; else
 [[ $NAME =~ ^[A-Za-z0-9_.-]+$ ]] || { echo "имя только латиницей: $NAME" >&2; exit 1; }
 mkdir -p "$LOCAL"
 
-q() { printf '[==[%s]==]' "$1"; }
 lua=$(mktemp); trap 'rm -f "$lua"' EXIT
 
 if $stems; then
@@ -85,25 +78,7 @@ if $stems; then
 fi
 {
   echo "local A = {name = $(q "$NAME"), nomaster = $nomaster, final = $final, solo = {}, mute = {}, bypass = {}, addfx = {}, copyfx = {}, set = {}, vol = {}, itemvol = {}}"
-  for s in "${solo[@]+"${solo[@]}"}"; do echo "table.insert(A.solo, $(q "$s"))"; done
-  for s in "${mute[@]+"${mute[@]}"}"; do echo "table.insert(A.mute, {$(q "${s%%=*}"), ${s#*=}})"; done
-  for s in "${bypass[@]+"${bypass[@]}"}"; do echo "table.insert(A.bypass, {$(q "${s%%:*}"), $(q "${s#*:}")})"; done
-  for s in "${addfx[@]+"${addfx[@]}"}"; do
-    t=${s%%:*}; r=${s#*:}
-    if [[ $r == *@* ]]; then echo "table.insert(A.addfx, {$(q "$t"), $(q "${r%@*}"), $(q "${r##*@}")})"
-    else echo "table.insert(A.addfx, {$(q "$t"), $(q "$r")})"; fi
-  done
-  for s in "${copyfx[@]+"${copyfx[@]}"}"; do
-    t=${s%%:*}; r=${s#*:}; src=${r%%:*}; r=${r#*:}
-    if [[ $r == *@* ]]; then echo "table.insert(A.copyfx, {$(q "$t"), $(q "$src"), $(q "${r%@*}"), $(q "${r##*@}")})"
-    else echo "table.insert(A.copyfx, {$(q "$t"), $(q "$src"), $(q "$r")})"; fi
-  done
-  for s in "${set[@]+"${set[@]}"}"; do
-    t=${s%%:*}; r=${s#*:}; f=${r%:*}; pv=${r##*:}
-    echo "table.insert(A.set, {$(q "$t"), $(q "$f"), $(q "${pv%%=*}"), ${pv#*=}})"
-  done
-  for s in "${vol[@]+"${vol[@]}"}"; do echo "table.insert(A.vol, {$(q "${s%%=*}"), ${s#*=}})"; done
-  for s in "${itemvol[@]+"${itemvol[@]}"}"; do echo "table.insert(A.itemvol, {$(q "${s%%=*}"), ${s#*=}})"; done
+  redit_lua
   if [ -n "$proj" ]; then echo "A.proj = $(q "$proj")"; cat "$DIR/bridge/select.lua"; fi
   cat "$DIR/bridge/temp.lua" "$DIR/bridge/render.lua"
 } > "$lua"

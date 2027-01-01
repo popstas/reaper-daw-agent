@@ -43,6 +43,7 @@ local ok, err = pcall(function()
         if reaper.TrackFX_GetEnabled(tr, f) then temp_fx_enabled(tr, f, false) end
       end
       temp_trackinfo(tr, "D_VOL", 1); temp_trackinfo(tr, "D_PAN", 0)
+      temp_trackinfo(tr, "B_MUTE", 0) -- для мака морозятся и заглушенные версии
       reaper.SetTrackSelected(tr, true)
     end
     temp_trackinfo(reaper.GetMasterTrack(0), "I_FXEN", 0)
@@ -57,7 +58,7 @@ local ok, err = pcall(function()
       if reaper.GetMediaTrackInfo_Value(tr, "B_MUTE") == 0 then reaper.SetTrackSelected(tr, true); A.tracks[#A.tracks + 1] = {index = i} end
     end
     local _, rf = reaper.GetSetProjectInfo_String(0, "RENDER_FILE", "", false)
-    A.dest_dir = (rf ~= "" and rf or "C:\\rec\\2026"):gsub("\\$", "") .. "\\"
+    A.dest_dir = (rf ~= "" and rf or "C:\\rec\\2026"):gsub("[\\/]$", "") .. package.config:sub(1, 1)
     reaper.GetSetProjectInfo(0, "RENDER_SETTINGS", 1, true)   -- мастер + стемы выделенных треков
     reaper.GetSetProjectInfo_String(0, "RENDER_PATTERN", "$tracknumber", true)
   else

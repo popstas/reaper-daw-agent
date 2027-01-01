@@ -7,6 +7,7 @@
     python3 freezelib.py plan <папка> [--rpp F]          JSON-план: какие треки, точка, отпечаток, cached
     python3 freezelib.py todo <папка> [--rpp F]          то же строками: index, point, cached 0/1, name, after, key
     python3 freezelib.py save <папка> [--rpp F] INDEX...  записать треки в freeze/freeze.json (wav уже скачаны)
+    --mac у plan/todo/save - заморозка для macrender.sh в freeze-mac/
     python3 freezelib.py same A.rpp B.rpp                 код 1 и различия, если проекты расходятся не только временем и выделением
 """
 import argparse, datetime, glob, hashlib, json, os, re, sys
@@ -85,8 +86,13 @@ def kind_of(fx):
     return 'trigger'
 
 
-def freeze_point(fxs):
-    pts = [i for i, f in enumerate(fxs) if not f['bypass'] and kind_of(f) == 'trigger']
+def mac_missing(fx):
+    """FX, которого нет на mac: любой плагин не из поставки REAPER. JSFX macrender.sh копирует с nb сам."""
+    return fx['kind'] != 'JS' and '(Cockos)' not in fx['name']
+
+
+def freeze_point(fxs, mac=False):
+    pts = [i for i, f in enumerate(fxs) if not f['bypass'] and (mac_missing(f) if mac else kind_of(f) == 'trigger')]
     return pts[-1] if pts else None
 
 
@@ -141,15 +147,18 @@ def track_key(track_text, fxs, point):
                 + [_fx_flag(track_text)])
 
 
-def plan(rpp_text):
-    """Треки к заморозке: index, name, point, after (FX в точке), key, file. Заглушенные и с FX 0 - нет."""
+def plan(rpp_text, mac=False):
+    """Треки к заморозке: index, name, point, after (FX в точке), key, file. Заглушенные и с FX 0 - нет.
+    mac=True - заморозка для macrender.sh (freeze-mac/): точка - последний FX, которого нет на mac; заглушенные тоже
+    (вторую версию партии включают --mute трек=0)."""
+    sub = 'freeze-mac' if mac else 'freeze'
     out = []
     for t in split_tracks(rpp_text):
-        if _muted(t['text']) or _fx_flag(t['text']) == 'FX 0': continue
-        fxs = track_fx(t['text']); pt = freeze_point(fxs)
+        if (_muted(t['text']) and not mac) or _fx_flag(t['text']) == 'FX 0': continue
+        fxs = track_fx(t['text']); pt = freeze_point(fxs, mac)
         if pt is None: continue
         out.append(dict(index=t['index'], name=t['name'], point=pt, after=re.sub(r'^\w+: ', '', fxs[pt]['name']),
-                        key=track_key(t['text'], fxs, pt), file=f"freeze/{t['index'] + 1:02d}.wav"))
+                        key=track_key(t['text'], fxs, pt), file=f"{sub}/{t['index'] + 1:02d}.wav"))
     return out
 
 
@@ -166,7 +175,7 @@ def save_json(folder, name, data):
 
 
 def freeze_record(folder, entry):
-    return load_json(os.path.join(folder, 'freeze'), 'freeze.json').get('tracks', {}).get(str(entry['index']))
+    return load_json(os.path.join(folder, os.path.dirname(entry['file'])), 'freeze.json').get('tracks', {}).get(str(entry['index']))
 
 
 def freeze_status(folder, entry):
@@ -258,20 +267,20 @@ def read_rpp(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['plan', 'todo', 'save', 'same']); ap.add_argument('dir'); ap.add_argument('--rpp')
-    ap.add_argument('index', nargs='*')
+    ap.add_argument('--mac', action='store_true'); ap.add_argument('index', nargs='*')
     a = ap.parse_args()
     if a.cmd == 'same':   # same A.rpp B.rpp: код 1 и различия, если проекты расходятся не только временем и выделением
         d = same_project(read_rpp(a.dir), read_rpp(a.index[0]))
         print('\n'.join(d[:20])); sys.exit(1 if d else 0)
     a.index = [int(i) for i in a.index]
-    text = read_rpp(find_rpp(a.dir, a.rpp)); p = plan(text)
+    text = read_rpp(find_rpp(a.dir, a.rpp)); p = plan(text, a.mac)
     if a.cmd == 'plan':
         print(json.dumps([dict(e, cached=freeze_status(a.dir, e) == 'ok') for e in p], ensure_ascii=False))
         return
     if a.cmd == 'todo':   # для freeze.sh: index<TAB>point<TAB>cached 0/1<TAB>name<TAB>after<TAB>key
         for e in p: print('\t'.join(map(str, [e['index'], e['point'], int(freeze_status(a.dir, e) == 'ok'), e['name'], e['after'], e['key']])))
         return
-    fz = os.path.join(a.dir, 'freeze'); data = load_json(fz, 'freeze.json'); data.setdefault('tracks', {})
+    fz = os.path.join(a.dir, 'freeze-mac' if a.mac else 'freeze'); data = load_json(fz, 'freeze.json'); data.setdefault('tracks', {})
     now = datetime.datetime.now().isoformat(timespec='minutes'); silent = []
     for i in a.index:
         e = next((e for e in p if e['index'] == i), None)
