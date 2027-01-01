@@ -4,6 +4,7 @@
   python3 reaperq.py take nb "Пилот - Двор" [--timeout 7200]   встать в очередь и ждать (в Claude Code - фоном); код 0 - REAPER твой, 4 - таймаут
   python3 reaperq.py release nb                                отдать
   python3 reaperq.py status [nb]                               кто держит, сколько, кто ждёт
+  python3 reaperq.py first nb a5d80dee                         пропустить ждущую сессию вперёд (решает head)
   python3 reaperq.py check nb                                  код 1, если держит другая живая сессия (зовёт bridge.sh)
 
 Порядок - кто раньше встал. Владелец - сессия Claude Code (CLAUDE_CODE_SESSION_ID, CLAUDE_PID): умерла - место освобождается само.
@@ -54,7 +55,7 @@ def take(target, song, timeout):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('cmd', choices=['take', 'release', 'status', 'check'])
+    ap = argparse.ArgumentParser(); ap.add_argument('cmd', choices=['take', 'release', 'status', 'check', 'first'])
     ap.add_argument('target', nargs='?', default='nb'); ap.add_argument('song', nargs='?', default=''); ap.add_argument('--timeout', type=float, default=7200)
     a = ap.parse_args(); sid, _ = me()
     if a.cmd == 'take':
@@ -64,6 +65,10 @@ def main():
         if a.cmd == 'release':
             if h and h['sid'] != sid: print(f'держит другая сессия: {h["song"]}'); code = 1
             else: d['holder'] = None; print('отдан'); code = 0
+        elif a.cmd == 'first':
+            m = [q for q in d['queue'] if a.song and q['sid'].startswith(a.song)]; code = int(len(m) != 1)
+            if code: print(f'в очереди не одна такая сессия: {a.song or "не указана"}')
+            else: d['queue'].remove(m[0]); d['queue'].insert(0, m[0]); print(f'первым: {m[0]["song"]}')
         elif a.cmd == 'check':
             code = int(bool(h and h['sid'] != sid))
             if code: print(f'REAPER на {a.target} держит другая сессия: {h["song"]}, {mins(h)}; встать в очередь - reaperq.py take', file=sys.stderr)
