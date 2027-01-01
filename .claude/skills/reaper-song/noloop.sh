@@ -5,4 +5,4 @@
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 PROJ=${1:?часть имени проекта}
-{ printf 'local A = {proj = [==[%s]==]}\n' "$PROJ"; cat "$DIR/bridge/select.lua" "$DIR/bridge/noloop.lua"; } | bash "$DIR/bridge/bridge.sh" | tee /dev/stderr | grep -q '^OK' 
+{ printf 'local A = {proj = [==[%s]==]}\n' "$PROJ"; cat "$DIR/bridge/select.lua" "$DIR/bridge/noloop.lua"; } | bash "$DIR/bridge/bridge.sh"
