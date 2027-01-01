@@ -61,6 +61,7 @@ local ok, err = pcall(function()
   local a, z = math.huge, 0
   for _, n in ipairs(A.notes) do a = math.min(a, n[1]); z = math.max(z, n[2]) end
   local it = reaper.CreateNewMIDIItemInProj(tr, a + off, z + off, false)
+  reaper.SetMediaItemInfo_Value(it, "B_LOOPSRC", 0)   -- иначе в самом конце айтема первая нота звучит ещё раз
   local tk = reaper.GetActiveTake(it)
   reaper.GetSetMediaItemTakeInfo_String(tk, "P_NAME", A.track, true)
   reaper.MIDI_DisableSort(tk)
