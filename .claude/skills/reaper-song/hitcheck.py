@@ -47,14 +47,13 @@ def pattern(x, a, b):
     return float(np.median(g[np.abs(g - c) < .035]))
 
 
-def grid(hits):
-    """сетка восьмых по всем ударам партии, вместе с хэтом: промежутки делятся на самый мелкий шаг"""
-    u = np.unique(np.round(hits, 3)); u = u[np.r_[True, np.diff(u) > .06]]; g = np.diff(u)
-    e = float(np.percentile(g, 10)); out = []
-    for a, d in zip(u, g):
-        n = max(1, round(d / e)) if d < 12 * e else 1       # длинная тишина - не сетка
+def grid(hits, eighth=.30):
+    """сетка по всем ударам партии, вместе с хэтом: промежуток длиннее восьмой делится ровно; шаг свой в каждом месте"""
+    u = np.unique(np.round(hits, 3)); u = u[np.r_[True, np.diff(u) > .06]]; out = []
+    for a, d in zip(u, np.diff(u)):
+        n = int(np.ceil(d / eighth)) if d < 2.5 else 1       # длиннее - ударные молчат, сетки нет
         out += list(a + d * np.arange(n) / n)
-    return np.array(out + [u[-1]]), e
+    return np.array(out + [u[-1]]), .27
 
 
 def misses(x, hits, tol=.045):

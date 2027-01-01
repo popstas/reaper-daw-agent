@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Все партии из папки - дорожками в копию проекта, с обработкой, уровнями и заглушением второго пианино.
-#   bash arrange.sh "<часть имени копии>.rpp" <папка партий> [--timeline]
+#   bash arrange.sh "<часть имени копии>.rpp" <папка партий> --timeline|--media
 # drums_light.tsv -> «drums light», drums_kit.tsv -> «drums kit» (заглушены оба: версии - render.sh --mute "drums kit=0").
 # Берёт, что есть: piano.tsv -> piano, piano_weak.tsv -> «piano слабая» (заглушена), bass.tsv -> bass, organ.tsv -> орган, back.wav -> бэк.
 # Повторный вызов меняет только ноты и звук: цепочку, фейдеры и заглушение трогает лишь у новых дорожек.
@@ -8,7 +8,11 @@
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 PROJ=${1:?часть имени копии}; P=${2:?папка партий}; shift 2
-tl=(); [ "${1:-}" = --timeline ] && tl=(--timeline)
+case "${1:-}" in
+  --timeline) tl=(--timeline);;
+  --media) tl=();;
+  *) echo "нужен --timeline (партии по guitar.wav из timeline.py) или --media (по сырому файлу дубля): иначе всё встанет со сдвигом" >&2; exit 1;;
+esac
 have=$( { printf 'local A = {proj = [==[%s]==]}\n' "$PROJ"; cat "$DIR/bridge/select.lua"
   echo 'for i = 0, reaper.CountTracks(0) - 1 do out("TR", (select(2, reaper.GetTrackName(reaper.GetTrack(0, i))))) end'; } | bash "$DIR/bridge/bridge.sh")
 new() { ! grep -qxF "TR"$'\t'"$1" <<< "$have"; }

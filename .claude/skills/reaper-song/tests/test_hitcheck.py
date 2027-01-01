@@ -43,3 +43,8 @@ def test_fitgrid_pulls_bars_to_strokes():
     b0 = true.copy(); b0[7:10] += .09; b0[14] -= .08
     b = fitgrid.fit(b0, x)
     assert np.abs(b[1:-1] - true[1:-1]).max() < .03
+
+
+def test_step_is_local():
+    g, _ = hc.grid(np.r_[1, 1.54, 2.08, 2.49, 2.90])       # четверти, потом удары через 3/16
+    assert np.allclose(g[:5], [1, 1.27, 1.54, 1.81, 2.08]) and 2.49 in np.round(g, 3)
