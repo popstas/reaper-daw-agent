@@ -14,12 +14,15 @@ grid.txt - начала тактов, bass.txt - аккорд на такт се
 Норма: смена аккорда до 0.2 с от начала такта у 85 % смен, каждый инструмент от 85 % нот на ударах гитары.
 Ниже нормы допустимо, если гитара там тянет, а не бьёт, или малый честно стоит в паузе боя: назвать место и причину.
 Ноты, поставленные по этим же ударам (groove.py), дают высокий процент сами собой: тогда решают смена аккордов и слух.
+«На слабом подхвате» - предупреждение: гитара бьёт парами, нота стоит на слабом из пары и спешит на 0.13 с («Будем были»: 19-23 %, после
+правки 0). «Метель» с 16-20 % пользователь принял, поэтому на код выхода не влияет - слушать названные места.
+Все ноты на ударах - ещё не верная доля: «Цепочка» прошла с 94-100 %, а припев стоял мимо долей. Долю искать по басовым ударам и ударным слогам.
 Пик атаки отстаёт от щипка на 12-31 мс. Голос в той же записи (Zoom) даёт лишние удары.
 """
 import argparse, collections, os, re, sys
 import numpy as np
 
-SR, HOP, NEAR, SHIFT, NORM = 22050, 128, .04, .2, 85
+SR, HOP, NEAR, SHIFT, NORM, PICKUP = 22050, 128, .04, .2, 85, 15
 DRUMS = (('бочка', (35, 36)), ('малый', (37, 38, 40)), ('хэт/райд', (42, 44, 46, 51, 53, 59)))
 NOTE = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 
@@ -37,6 +40,24 @@ def strokes(y, sr=SR):
     o = librosa.onset.onset_strength(y=y, sr=sr, hop_length=HOP)
     p = librosa.util.peak_pick(o, pre_max=8, post_max=8, pre_avg=40, post_avg=40, delta=o.max() * .05, wait=12)
     return p * HOP / sr, o[p]
+
+
+def accents(y, hits, sr=SR):
+    """Сила удара с верхом: у слабого подхвата пары верх в разы тише, чем у сильного удара следом."""
+    import librosa
+    def at(**k):
+        e = librosa.onset.onset_strength(y=y, sr=sr, hop_length=HOP, **k); i = (hits * sr / HOP).round().astype(int)
+        v = np.array([e[max(0, j - 6):j + 7].max() for j in i]); return v / (np.percentile(v, 90) + 1e-9)
+    return np.minimum(1.5, at()) + np.minimum(1.6, at(fmin=2000, n_mels=20))
+
+
+def pickups(notes, hits, acc, gap=(.08, .19), ratio=1.25):
+    """Ноты на слабом подхвате: сильный удар стоит через 0.08-0.19 с. True - нота спешит."""
+    out = []
+    for t in notes:
+        k = int(np.argmin(np.abs(hits - t))); n = k + 1
+        out.append(abs(hits[k] - t) <= NEAR and n < len(hits) and gap[0] <= hits[n] - hits[k] <= gap[1] and acc[n] > ratio * acc[k])
+    return np.array(out, bool)
 
 
 def chords(lines):
@@ -120,6 +141,11 @@ def main():
         ok = on_strokes(t, hits); p = 100 * ok.mean(); r = 100 * np.mean([on_strokes(t + s, hits).mean() for s in rng.uniform(.3, 3, 20)])
         print(f"{n}: {len(t)}, на ударе {p:.0f}% (случайно {r:.0f}%){' <<<' if p < NORM else ''} |", ' '.join(f'{k}:{v:.0f}%/{c}' for k, (v, c) in slots(t, ok, grid).items() if c > 3))
         if p < NORM: bad.append(n)
+    A = accents(y, hits)
+    for n, t in P:
+        if 'бочка' not in n and 'малый' not in n and n != 'bass': continue
+        w = pickups(t, hits, A); p = 100 * w.mean()
+        if p > PICKUP: print(f"{n}: {p:.0f}% нот на слабом подхвате, сильный удар через 0.1-0.2 с <<< |", ' '.join(mmss(x) for x in t[w][:15]))
     print('ниже нормы: ' + ', '.join(bad) + ' - смотреть --bars' if bad else 'ритм в норме'); sys.exit(bool(bad))
 
 

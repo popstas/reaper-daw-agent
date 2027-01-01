@@ -54,3 +54,9 @@ def test_groove_keeps_chord_together():
     grid = 1 + BAR * np.arange(4); hits = grid[:-1] + .05
     r, *_ = groove.seat(np.array([[1, 2, 60, 80], [1.01, 2, 64, 80], [1.02, 2, 67, 80]]), hits, grid)
     assert np.allclose(np.diff(r[:, 0]), .01) and abs(r[0, 0] - 1.05) < 1e-6
+
+
+def test_weak_pickup_before_strong_stroke():
+    strong = 1 + .43 * np.arange(8); weak = strong - .13; hits = np.sort(np.r_[strong, weak]); acc = np.where(np.isin(hits, strong), 2., .8)
+    assert rc.pickups(weak, hits, acc).all() and not rc.pickups(strong, hits, acc).any()
+    assert not rc.pickups(weak, hits, np.ones(len(hits))).any()      # ровная сила - не подхват
