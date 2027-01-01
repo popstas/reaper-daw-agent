@@ -27,7 +27,7 @@ def files(prefix, skip=()):
     b = os.path.basename(prefix); out = {}
     for f in sorted(glob.glob(glob.escape(prefix) + '_*.*')):
         n = os.path.basename(f)[len(b) + 1:].rsplit('.', 1)[0]
-        if n not in skip: out[n] = f
+        if n not in skip and n != 'weak' and not n.startswith('weak_'): out[n] = f   # <имя>_full_weak.mp3 - второй рендер, не стем
     if 'mic' not in out:
         sys.exit(f'нет стемов {prefix}_*.mp3 (нужен mic)')
     return out

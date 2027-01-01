@@ -40,6 +40,32 @@ local function copyfx(a)
   local _, nm = reaper.TrackFX_GetFXName(dst, idx, "")
   out("copyfx", a[1], nm, "из " .. a[2], "позиция " .. (idx + 1))
 end
+local function volenv(tr)
+  -- огибающая Volume (после цепочки); новой нет в треке - добавить блоком в состояние трека
+  local e = reaper.GetTrackEnvelopeByName(tr, "Volume")
+  if e then return e end
+  local _, ch = reaper.GetTrackStateChunk(tr, "", false)
+  local block = "<VOLENV2\nACT 1 -1\nVIS 1 1 1\nLANEHEIGHT 0 0\nARM 0\nDEFSHAPE 0 -1 -1\nPT 0 1 0\n>\n"
+  local at = ch:find("\n<FXCHAIN") or ch:find("\n<ITEM") or ch:find("\n>%s*$")
+  if not reaper.SetTrackStateChunk(tr, ch:sub(1, at) .. block .. ch:sub(at + 1), false) then error("огибающая не создана") end
+  return reaper.GetTrackEnvelopeByName(tr, "Volume") or error("огибающей Volume нет после создания")
+end
+local function env(v)
+  -- v = {трек, от, до, dB}
+  if v[3] <= v[2] then error("участок пустой: " .. v[2] .. "-" .. v[3]) end
+  local e, ramp = volenv(track(v[1])), 0.15
+  local mode = reaper.GetEnvelopeScalingMode(e)
+  local function at(t) local _, x = reaper.Envelope_Evaluate(e, t, 48000, 1); return reaper.ScaleFromEnvelopeMode(mode, x) end
+  local t0, t1 = math.max(0, v[2] - ramp), v[3] + ramp
+  local before, after, was = at(t0), at(t1), at((v[2] + v[3]) / 2)
+  reaper.DeleteEnvelopePointRange(e, t0 - 1e-6, t1 + 1e-6)
+  local function pt(t, x) reaper.InsertEnvelopePoint(e, t, reaper.ScaleToEnvelopeMode(mode, x), 0, 0, false, true) end
+  if v[2] > t0 then pt(t0, before) end
+  pt(v[2], 10 ^ (v[4] / 20)); pt(v[3], 10 ^ (v[4] / 20)); pt(t1, after)
+  reaper.Envelope_SortPoints(e)
+  out("env", v[1], string.format("%d:%04.1f-%d:%04.1f", math.floor(v[2] / 60), v[2] % 60, math.floor(v[3] / 60), v[3] % 60),
+    string.format("%.1f -> %.1f dB", db(was), db(at((v[2] + v[3]) / 2))), string.format("до %.1f, после %.1f", db(at(t0)), db(at(t1))))
+end
 local ok, err = pcall(function()
   for _, a in ipairs(A.addfx or {}) do addfx(a) end
   for _, a in ipairs(A.copyfx or {}) do copyfx(a) end
@@ -65,6 +91,7 @@ local ok, err = pcall(function()
     reaper.SetMediaTrackInfo_Value(tr, "B_MUTE", m[2])
     out("mute", m[1], string.format("%d -> %d", was, m[2]))
   end
+  for _, v in ipairs(A.env or {}) do env(v) end
   for _, v in ipairs(A.itemvol) do
     local tr = track(v[1])
     for k = 0, reaper.CountTrackMediaItems(tr) - 1 do
