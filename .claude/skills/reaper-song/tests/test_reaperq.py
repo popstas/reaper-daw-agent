@@ -25,3 +25,12 @@ def test_dead_holder_and_timeout(tmp_path):
     assert run(tmp_path, 'x', dead.pid, 'take', 'nb', 'X') == 0
     assert run(tmp_path, 'y', os.getpid(), 'take', 'nb', 'Y') == 0
     assert run(tmp_path, 'z', os.getpid(), 'take', 'nb', 'Z', '--timeout', '0.1') == 4
+
+
+def test_first_jumps_queue(tmp_path):
+    p = os.getpid(); assert run(tmp_path, 'a', p, 'take', 'nb', 'A') == 0
+    b = run(tmp_path, 'bbb', p, 'take', 'nb', 'B', bg=True); time.sleep(.4)
+    c = run(tmp_path, 'ccc', p, 'take', 'nb', 'C', bg=True); time.sleep(.4)
+    assert run(tmp_path, 'a', p, 'first', 'nb', 'zzz') == 1 and run(tmp_path, 'a', p, 'first', 'nb', 'ccc') == 0
+    assert run(tmp_path, 'a', p, 'release', 'nb') == 0 and c.wait(5) == 0 and b.poll() is None
+    assert run(tmp_path, 'ccc', p, 'release', 'nb') == 0 and b.wait(5) == 0
