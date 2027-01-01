@@ -1,5 +1,5 @@
 """macrender: заморозка для мака, отказ на том, чего на маке нет, Lua задания, общий разбор правок, настройки REAPER."""
-import argparse, base64, json, os, shutil, struct, subprocess, time
+import argparse, base64, json, os, plistlib, shutil, struct, subprocess, time
 
 import pytest
 
@@ -177,7 +177,7 @@ def macjob(tmp_path, monkeypatch):
     """Задание на "маке": всё на месте; launch только записывает, что его позвали."""
     calls = []
     monkeypatch.setattr(macrun, 'ROOT', str(tmp_path)); monkeypatch.setattr(macrun, 'idle', lambda: 100.0)
-    monkeypatch.setattr(macrun, 'alive', lambda n: [])
+    monkeypatch.setattr(macrun, 'alive', lambda n: []); monkeypatch.setattr(macrun, 'reaper_version', lambda p: '7.67')
     monkeypatch.setattr(macrun, 'launch', lambda *a: calls.append(a) or 'OK')
     sample = tmp_path / 'shared' / 'files' / 'C' / 'a.wav'; ir = tmp_path / 'shared' / 'files' / 'C' / 'ir.wav'
     effect = tmp_path / 'shared' / 'Effects' / 'sstillwell' / '1175'
@@ -228,3 +228,15 @@ def test_watchdog_kills_own_process_on_dialog(tmp_path, monkeypatch, kind, start
     t0 = time.time()
     res = macrun.launch(str(fake), str(ini), str(tmp_path), 'p.rpp', 20)
     assert ('окно-диалог' in res) == killed and (tmp_path / macrun.BLOCKED).exists() == killed and time.time() - t0 < 5
+
+
+def test_newer_project_is_downgraded_for_older_reaper(tmp_path):
+    text = ('<REAPER_PROJECT 0.1 "7.86/win64" 1798760303 0\r\n  MASTER_TRACKID {9F44}\r\n  <TRACK\r\n'
+            '    NAME "MULTIFXLINK 1"\r\n    <FXCHAIN\r\n      MULTIFXLINK 0\r\n      BYPASS 0 0 0\r\n    >\r\n  >\r\n>\r\n')
+    out = macrun.downgrade(text, '7.67')
+    assert out == ('<REAPER_PROJECT 0.1 "7.67/macOS-arm64" 1798760303 0\r\n  <TRACK\r\n    NAME "MULTIFXLINK 1"\r\n'
+                   '    <FXCHAIN\r\n      BYPASS 0 0 0\r\n    >\r\n  >\r\n>\r\n')
+    assert macrun.downgrade(text, '7.86') == text and macrun.downgrade(text, '8.01') == text and macrun.downgrade(out, '7.67') == out
+    app = tmp_path / 'REAPER.app' / 'Contents'; (app / 'MacOS').mkdir(parents=True)
+    (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleShortVersionString': '7.67.0_d0153adu'}))
+    assert macrun.reaper_version(str(app / 'MacOS' / 'REAPER')) == '7.67.0'

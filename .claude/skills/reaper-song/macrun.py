@@ -2,7 +2,7 @@
 """Выполнить задание в отдельном экземпляре REAPER на маке. На мак копирует macrender.py, лежит в ~/reaper-render.
   macrun.py <id задания> <проект.rpp от ~/reaper-render> [--slots N] [--timeout S] [--idle S] [--idle-max S] [--reaper PATH]
 У каждого слота свой каталог настроек (-cfgfile): настройки и сессия пользователя не трогаются. Печатает ответ задания."""
-import argparse, base64, fcntl, json, os, re, shutil, struct, subprocess, sys, time
+import argparse, base64, fcntl, json, os, plistlib, re, shutil, struct, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # без устройства и буфера (coreaudiobs) REAPER на каждом запуске показывает диалог "You have not yet selected an audio
@@ -120,12 +120,33 @@ def alive(slot):
     return subprocess.run(['pgrep', '-f', f'cfgfile {ROOT}/slots/{slot}/reaper.ini'], capture_output=True, text=True).stdout.split()
 
 
-def prepare(job_dir, project):
+# Строки проекта, которых не знает REAPER старее того, что его сохранил: на них он при загрузке показывает окно
+# ("elements in the project that were not understood"). На звук не влияют: связь крутилок между FX и GUID мастера.
+NEWER_KEYS = ('MULTIFXLINK', 'MASTER_TRACKID')
+
+
+def reaper_version(reaper):
+    with open(os.path.join(os.path.dirname(reaper), '..', 'Info.plist'), 'rb') as f:
+        return plistlib.load(f)['CFBundleShortVersionString'].split('_')[0]
+
+
+def downgrade(text, version):
+    """Копия проекта от более нового REAPER: версия в первой строке - местная, незнакомые строки убраны."""
+    head = re.match(r'<REAPER_PROJECT \S+ "(\d+)\.(\d+)[^"]*"', text)
+    mine = tuple(map(int, version.split('.')[:2]))
+    if not head or (int(head[1]), int(head[2])) <= mine: return text
+    first, rest = text.split('\n', 1)
+    first = re.sub(r'"[^"]*"', f'"{mine[0]}.{mine[1]:02d}/macOS-arm64"', first, count=1)
+    return first + '\n' + re.sub(rf'(?m)^[ \t]*(?:{"|".join(NEWER_KEYS)}) [^\n]*\n', '', rest)
+
+
+def prepare(job_dir, project, version=None):
     """Подменить сэмплы в копии проекта; вернуть, чего не хватает (тогда REAPER не запускать)."""
     with open(os.path.join(job_dir, 'job.json'), encoding='utf-8') as f: job = json.load(f)
     with open(project, 'rb') as f: text = f.read().decode('utf-8', 'surrogateescape')
     files = {w: os.path.join(ROOT, rel) for w, rel in job['files'].items()}
     text = remap_samples(text, files)
+    if version: text = downgrade(text, version)
     with open(project, 'wb') as f: f.write(text.encode('utf-8', 'surrogateescape'))
     gone = [p for p in files.values() if not os.path.isfile(p)]
     gone += ['JSFX ' + n for n in job['effects'] if not os.path.isfile(os.path.join(ROOT, 'shared', 'Effects', n))]
@@ -185,7 +206,7 @@ def main(argv=None):
     if os.path.exists(os.path.join(ROOT, BLOCKED)):
         with open(os.path.join(ROOT, BLOCKED)) as f: why = f.read().strip()
         print(f'ERR\nREAPER не запущен: запрет после окна-диалога ({why}). Разобрать и удалить {ROOT}/{BLOCKED}'); return
-    gone = prepare(job, os.path.join(ROOT, a.project))
+    gone = prepare(job, os.path.join(ROOT, a.project), reaper_version(a.reaper))
     if gone:   # REAPER спросил бы про каждый такой файл окном на экране пользователя
         print('ERR\nREAPER не запущен: на маке нет файлов проекта: ' + ', '.join(gone[:5])); return
     t0 = time.time(); n, lock = take_slot(a.slots); waited = time.time() - t0
