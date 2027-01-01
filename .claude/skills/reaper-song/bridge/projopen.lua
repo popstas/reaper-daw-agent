@@ -11,6 +11,11 @@ while true do
 end
 if not hit then
   if reaper.GetPlayState() ~= 0 then error("REAPER играет, пользователь слушает") end
+  -- копия projcopy.sh сделана сессией, а не пользователем: сохранить её с любыми правками, ничего не теряется
+  local _, cur = reaper.EnumProjects(-1)
+  if reaper.IsProjectDirty(0) == 1 and cur:sub(-#" - инструменты.rpp") == " - инструменты.rpp" then
+    out("saved copy", cur, "undo: " .. tostring(reaper.Undo_CanUndo2(0))); reaper.Main_SaveProject(0, false)
+  end
   if reaper.IsProjectDirty(0) == 1 then error("в текущей вкладке несохранённые правки: " .. select(2, reaper.EnumProjects(-1))) end
   reaper.Main_openProject("noprompt:" .. path)
 end
