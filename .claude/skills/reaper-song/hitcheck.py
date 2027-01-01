@@ -70,6 +70,12 @@ def between(bad, hits, tol=.035):
     return [(t, d) for t, d in bad if len(m) and np.abs(m - t).min() < tol]
 
 
+def reverse(x, hits, tol=.04):
+    """доля ударов партии рядом с ударом гитары и та же доля при случайном сдвиге"""
+    x = np.asarray(x) - .023; near = lambda s: float(np.mean([np.abs(x - a - s).min() < tol for a in hits]))
+    return near(0), float(np.mean([near(s) for s in (-.17, -.13, .13, .17, .23)]))
+
+
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     ap.add_argument('wav'); ap.add_argument('drums', nargs='?'); ap.add_argument('--strokes'); ap.add_argument('--thr', type=float, default=.25)
@@ -95,6 +101,11 @@ def main():
     bad, near = misses(x, hits); print(f'ударов гитары под ударные {len(near)}, мимо сетки {len(bad)} ({len(bad) / max(1, len(near)):.0%})')
     mid = set(between(bad, hits)); bad = [b for b in bad if b not in mid]
     print(f'  из них на шестнадцатой между восьмыми {len(mid)} (синкопа), остальные {len(bad)} ({len(bad) / max(1, len(near)):.0%}) - ниже по местам')
+    notes = np.atleast_2d(np.loadtxt(a.drums)); every, _ = strokes(y, sr, .12)
+    for nm, ps in (('бочка', (35, 36)), ('малый/обод', (37, 38, 40))):
+        h = np.unique(notes[np.isin(notes[:, 2], ps), 0])
+        if len(h) > 5:
+            p, q = reverse(every, h); print(f'  {nm}: {len(h)}, на ударе гитары {p:.0%}, при случайном сдвиге {q:.0%}' + ('  <<< не лучше случайного: пауза гитары или чужой такт, проверить downbeat.py' if p < q + .1 else ''))
     for t in np.arange(0, hits.max() + 10, 10):
         n = ((near >= t) & (near < t + 10)).sum(); b = [m for m in bad if t <= m[0] < t + 10]
         if n:

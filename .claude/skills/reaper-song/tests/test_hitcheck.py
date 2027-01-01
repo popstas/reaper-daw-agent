@@ -54,3 +54,8 @@ def test_sixteenths_are_syncopation():
     hat = np.arange(1, 20, .28); x = np.r_[hat[3:40], hat[5:20] + .14, hat[30:36] + .08]
     bad, _ = hc.misses(np.sort(x), hat)
     assert len(bad) == 21 and len(hc.between(bad, hat)) == 15
+
+
+def test_reverse_tells_hit_from_gap():
+    bar = np.arange(1, 40, 1.6); x = np.sort(np.r_[bar, bar + .4, bar + 1.2]) + .023
+    assert hc.reverse(x, bar)[0] == 1 and hc.reverse(x, bar + .8)[0] == 0
