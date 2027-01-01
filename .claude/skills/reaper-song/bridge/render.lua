@@ -3,7 +3,7 @@
 local dirty0 = reaper.IsProjectDirty(0)
 local _, target = reaper.GetSetProjectInfo_String(0, "RENDER_TARGETS", "", false)
 if target == "" or target:find(";") then error("цель рендера не одна: " .. target) end
-local dest = A.final and target or target:match("^(.*\\)") .. A.name .. (target:match("%.%w+$") or "")
+local dest = A.final and target or target:match("^(.*[\\/])") .. A.name .. (target:match("%.%w+$") or "")
 
 local ok, err = pcall(function()
   temp_playrate()

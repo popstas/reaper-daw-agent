@@ -97,6 +97,8 @@ local function run(code)
   return "OK\n" .. table.concat(buf, "\n")
 end
 
+if BRIDGE_LIB then return run end -- mac.lua берёт помощников и run без цикла моста
+
 local function loop()
   if BRIDGE_GEN ~= gen then return end
   local now = reaper.time_precise()

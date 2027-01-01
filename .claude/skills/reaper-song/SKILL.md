@@ -20,6 +20,7 @@ disable-model-invocation: true
 | правка шаблона, состав цепочек, шумодав и его слайдеры, шум или писк гитары, кнопки ASIO / WASAPI и скорости | [references/template.md](references/template.md) |
 | на треках нет цепочек шаблона, модель проект не считает, запись Zoom H2e | [references/old-projects.md](references/old-projects.md) |
 | сравнить с чужим мастером, наложить мастера, ширина и моно низа | [references/mastering.md](references/mastering.md) |
+| рендер на маке вместо nb, отказ или окно `macrender.sh` | [references/mac-render.md](references/mac-render.md) |
 
 Новое правило или скрипт по теме записывать в файл темы, сюда - только то, что нужно каждой песне.
 
@@ -56,6 +57,7 @@ disable-model-invocation: true
 | `variants.py` | варианты правок через модель на временной копии `.rpp`; `трек/mute=1`, пробел в имени трека - `_` |
 | `apply.sh` + `bridge/apply.lua` | применить правки в живой сессии и сохранить; `--addfx ТРЕК:JS:guitar/chorus@1175` - вставить FX после указанного; `--mute ТРЕК=1` - заглушить трек |
 | `render.sh` + `bridge/render.lua` | рендер в живой сессии с временными правками, скачивание, замер; `--proj` - вкладка по части пути (`bridge/select.lua`), `--mute "ТРЕК=1"`, `--addfx` (вставленный FX удаляется после рендера); `--copyfx ТРЕК:ИСТ:FX[@ПОСЛЕ]` - копия FX с другого трека со всем состоянием (ReaVerb с импульсом голоса: `--addfx VST:ReaVerb` даёт пустой ReaVerb без импульса), есть и в `apply.sh`. ReaVerb Wet в `--set` - амплитуда 0..1: 0.25 = −12 dB, 0.4 = −8 |
+| `macrender.sh` + `macrender.py`, `macrun.py`, `bridge/mac*.lua` | рендер локальной копии на маке с теми же правками, что `render.sh`; без очереди, чего нет на маке - отказ (`references/mac-render.md`) |
 | `projcopy.sh` + `bridge/projcopy.lua` | копия проекта `<имя><суффикс>.rpp` рядом с оригиналом, открытая в той же вкладке, скорость 1x; оригинал не меняется, существующая копия не перезаписывается |
 | `measure.py` | LUFS, LRA, true peak, доли полос у mp3/wav; `measure.measure(path)` для скриптов |
 | `calib.py` | поправка модели по мастеру и стемам рендера «до» в `<папка>/calib.json`; зовёт `render.sh --stems --calib` |
