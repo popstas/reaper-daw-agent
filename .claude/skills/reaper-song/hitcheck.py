@@ -64,6 +64,12 @@ def misses(x, hits, tol=.045):
     return [(float(t), float(-v)) for t, v, n in zip(x, d, near) if n and abs(v) > tol], x[near]
 
 
+def between(bad, hits, tol=.035):
+    """сколько промахов - ровно посередине между соседними восьмыми (шестнадцатая): синкопа, а не сбитая сетка"""
+    g, _ = grid(hits); m = (g[1:] + g[:-1]) / 2; m = m[np.diff(g) < .35]
+    return [(t, d) for t, d in bad if len(m) and np.abs(m - t).min() < tol]
+
+
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     ap.add_argument('wav'); ap.add_argument('drums', nargs='?'); ap.add_argument('--strokes'); ap.add_argument('--thr', type=float, default=.25)
@@ -87,6 +93,8 @@ def main():
         return
     hits = np.atleast_2d(np.loadtxt(a.drums))[:, 0]
     bad, near = misses(x, hits); print(f'ударов гитары под ударные {len(near)}, мимо сетки {len(bad)} ({len(bad) / max(1, len(near)):.0%})')
+    mid = set(between(bad, hits)); bad = [b for b in bad if b not in mid]
+    print(f'  из них на шестнадцатой между восьмыми {len(mid)} (синкопа), остальные {len(bad)} ({len(bad) / max(1, len(near)):.0%}) - ниже по местам')
     for t in np.arange(0, hits.max() + 10, 10):
         n = ((near >= t) & (near < t + 10)).sum(); b = [m for m in bad if t <= m[0] < t + 10]
         if n:

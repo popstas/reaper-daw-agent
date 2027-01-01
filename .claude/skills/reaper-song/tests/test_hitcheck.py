@@ -48,3 +48,9 @@ def test_fitgrid_pulls_bars_to_strokes():
 def test_step_is_local():
     g, _ = hc.grid(np.r_[1, 1.54, 2.08, 2.49, 2.90])       # четверти, потом удары через 3/16
     assert np.allclose(g[:5], [1, 1.27, 1.54, 1.81, 2.08]) and 2.49 in np.round(g, 3)
+
+
+def test_sixteenths_are_syncopation():
+    hat = np.arange(1, 20, .28); x = np.r_[hat[3:40], hat[5:20] + .14, hat[30:36] + .08]
+    bad, _ = hc.misses(np.sort(x), hat)
+    assert len(bad) == 21 and len(hc.between(bad, hat)) == 15

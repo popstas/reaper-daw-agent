@@ -86,8 +86,8 @@ def kind_of(fx):
     return 'trigger'
 
 
-# Плагины, которые на маке звучат так же, как на nb. 4Front Piano стоит, но громче nb на 6 dB и глуше; MT-PowerDrumKit молчит до активации.
-MAC_HAS = ()
+# Плагины, которые на маке звучат так же, как на nb. 4Front Piano стоит, но громче nb на 6 dB и глуше; MT-PowerDrumKit активирован 01.01.2027, сверен со стемом nb: −0.05 dB, спектр тот же.
+MAC_HAS = ('MT-PowerDrumKit',)
 
 
 def mac_missing(fx):
